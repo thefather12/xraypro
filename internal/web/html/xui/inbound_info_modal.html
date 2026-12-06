@@ -1,8 +1,19 @@
-{{define "inboundInfoModal"}}
-<a-modal id="inbound-info-modal" v-model="infoModal.visible" title='{{ i18n "pages.inbounds.details"}}' :closable="true"
-         :mask-closable="true" :footer="null" width="600px" :class="themeSwitcher.currentTheme">
+{{ define "inboundInfoModal" }}
+<style>
+    #inbound-info-modal .tr-info-row a,
+    #inbound-info-modal .tr-info-row code {
+        word-break: break-all !important;
+        overflow-wrap: anywhere !important;
+        white-space: normal !important;
+        line-height: 1.4 !important;
+        display: inline-block;
+    }
+</style>
+<a-modal :class="themeSwitcher.currentTheme" :closable="true" :footer="null" :mask-closable="true"
+         id="inbound-info-modal" title='{{ i18n "pages.inbounds.details" }}' v-model="infoModal.visible" width="880px"
+         wrap-class-name="panel-modal panel-modal-detail">
     <a-row>
-        <a-col :xs="24" :md="12">
+        <a-col :md="12" :xs="24">
             <table>
                 <tr>
                     <td>{{ i18n "protocol" }}</td>
@@ -10,10 +21,16 @@
                         <a-tag color="purple">[[ dbInbound.protocol ]]</a-tag>
                     </td>
                 </tr>
+                <tr v-if="dbInbound.nodeId > 0 || dbInbound.nodeName">
+                    <td>{{ i18n "pages.nodes.node" }}</td>
+                    <td>
+                        <a-tag color="cyan">[[ dbInbound.nodeName || ('#' + dbInbound.nodeId) ]]</a-tag>
+                    </td>
+                </tr>
                 <tr>
                     <td>{{ i18n "pages.inbounds.address" }}</td>
                     <td>
-                        <a-tooltip :title="[[ dbInbound.address ]]">
+                        <a-tooltip :title="dbInbound.address">
                             <a-tag class="info-large-tag">[[ dbInbound.address ]]</a-tag>
                         </a-tooltip>
                     </td>
@@ -26,7 +43,7 @@
                 </tr>
             </table>
         </a-col>
-        <a-col :xs="24" :md="12">
+        <a-col :md="12" :xs="24">
             <template v-if="dbInbound.isVMess || dbInbound.isVLess || dbInbound.isTrojan || dbInbound.isSS">
                 <table>
                     <tr>
@@ -39,7 +56,7 @@
                         <tr>
                             <td>{{ i18n "host" }}</td>
                             <td v-if="inbound.host">
-                                <a-tooltip :title="[[ inbound.host ]]">
+                                <a-tooltip :title="inbound.host">
                                     <a-tag class="info-large-tag">[[ inbound.host ]]</a-tag>
                                 </a-tooltip>
                             </td>
@@ -47,13 +64,13 @@
                                 <a-tag color="orange">{{ i18n "none" }}</a-tag>
                             </td>
                         </tr>
-                        </tr>
                         <tr>
                             <td>{{ i18n "path" }}</td>
                             <td v-if="inbound.path">
-                                <a-tooltip :title="[[ inbound.path ]]">
+                                <a-tooltip :title="inbound.path">
                                     <a-tag class="info-large-tag">[[ inbound.path ]]</a-tag>
                                 </a-tooltip>
+                            </td>
                             <td v-else>
                                 <a-tag color="orange">{{ i18n "none" }}</a-tag>
                             </td>
@@ -67,27 +84,15 @@
                             </td>
                         </tr>
                     </template>
-                    <template v-if="inbound.isKcp">
-                        <tr>
-                            <td>kcp {{ i18n "encryption" }}</td>
-                            <td>
-                                <a-tag>[[ inbound.kcpType ]]</a-tag>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>kcp {{ i18n "password" }}</td>
-                            <td>
-                                <a-tag>[[ inbound.kcpSeed ]]</a-tag>
-                            </td>
-                        </tr>
-                    </template>
                     <template v-if="inbound.isGrpc">
                         <tr>
                             <td>grpc serviceName</td>
                             <td>
-                                <a-tooltip :title="[[ inbound.serviceName ]]">
+                                <a-tooltip :title="inbound.serviceName">
                                     <a-tag class="info-large-tag">[[ inbound.serviceName ]]</a-tag>
                                 </a-tooltip>
+                            </td>
+                        </tr>
                         <tr>
                             <td>grpc multiMode</td>
                             <td>
@@ -98,29 +103,47 @@
                 </table>
             </template>
         </a-col>
-        <template v-if="dbInbound.hasLink()">
+        <template v-if="dbInbound.hasLink() && !dbInbound.isWireguard && !dbInbound.isAmneziaWG">
             {{ i18n "security" }}
             <a-tag :color="inbound.stream.security == 'none' ? 'red' : 'green'">[[ inbound.stream.security ]]</a-tag>
-            <br/>
-            <td>Authentication</td>
-            <a-tag :color="inbound.settings.selectedAuth ? 'green' : 'red'">[[ inbound.settings.selectedAuth ?
-                inbound.settings.selectedAuth : '' ]]
-            </a-tag>
-            <br/>
-            {{ i18n "encryption" }}
-            <a-tag :color="inbound.settings.encryption ? 'green' : 'red'">[[ inbound.settings.encryption ?
-                inbound.settings.encryption : '' ]]
-            </a-tag>
-            <br/>
+            <template v-if="inbound.settings && inbound.settings.selectedAuth">
+                <br/>
+                Authentication
+                <a-tag color="green">[[ inbound.settings.selectedAuth ]]</a-tag>
+            </template>
+            <template v-if="inbound.settings && inbound.settings.encryption">
+                <br/>
+                {{ i18n "encryption" }}
+                <a-tag color="green">[[ inbound.settings.encryption ]]</a-tag>
+            </template>
             <template v-if="inbound.stream.security != 'none'">
+                <br/>
                 {{ i18n "domainName" }}
-                <a-tag v-if="inbound.serverName" :color="inbound.serverName ? 'green' : 'orange'">[[ inbound.serverName
-                    ? inbound.serverName : '' ]]
-                </a-tag>
-                <a-tag v-else color="orange">{{ i18n "none" }}</a-tag>
+                <a-tag :color="inbound.serverName ? 'green' : 'orange'" v-if="inbound.serverName">[[ inbound.serverName ? inbound.serverName : '' ]]</a-tag>
+                <a-tag color="orange" v-else>{{ i18n "none" }}</a-tag>
             </template>
         </template>
-        <table v-if="dbInbound.isSS" style="margin-bottom: 10px; width: 100%;">
+        <template v-if="dbInbound.isWireguard || dbInbound.isAmneziaWG">
+            <table style="margin-bottom: 10px;">
+                <tr v-if="(inbound.settings && inbound.settings.pubKey) || (inbound.settings && inbound.settings.server && inbound.settings.server.publicKey)">
+                    <td>Public Key</td>
+                    <td>
+                        <a-tooltip :title="inbound.settings.pubKey || (inbound.settings.server && inbound.settings.server.publicKey)">
+                            <a-tag class="info-large-tag">[[ inbound.settings.pubKey || (inbound.settings.server && inbound.settings.server.publicKey) ]]</a-tag>
+                        </a-tooltip>
+                    </td>
+                </tr>
+                <tr>
+                    <td>MTU</td>
+                    <td><a-tag color="blue">[[ (inbound.settings && (inbound.settings.mtu || (inbound.settings.server && inbound.settings.server.mtu))) || 1420 ]]</a-tag></td>
+                </tr>
+                <tr v-if="(inbound.settings && inbound.settings.address) || (inbound.settings && inbound.settings.server && inbound.settings.server.subnetIp)">
+                    <td>Interface Address</td>
+                    <td><a-tag color="green">[[ inbound.settings.address ? (Array.isArray(inbound.settings.address) ? inbound.settings.address.join(', ') : inbound.settings.address) : (inbound.settings.server.subnetIp + '/' + (inbound.settings.server.subnetCidr || 24)) ]]</a-tag></td>
+                </tr>
+            </table>
+        </template>
+        <table style="margin-bottom: 10px; width: 100%;" v-if="dbInbound.isSS">
             <tr>
                 <td>{{ i18n "encryption" }}</td>
                 <td>
@@ -130,7 +153,7 @@
             <tr v-if="inbound.isSS2022">
                 <td>{{ i18n "password" }}</td>
                 <td>
-                    <a-tooltip :title="[[ inbound.settings.password  ]]">
+                    <a-tooltip :title="inbound.settings.password">
                         <a-tag class="info-large-tag">[[ inbound.settings.password ]]</a-tag>
                     </a-tooltip>
                 </td>
@@ -154,57 +177,112 @@
                         <a-tag color="red">{{ i18n "none" }}</a-tag>
                     </td>
                 </tr>
-                <tr v-if="infoModal.clientSettings.id">
-                    <td>ID</td>
-                    <td>
-                        <a-tag>[[ infoModal.clientSettings.id ]]</a-tag>
-                    </td>
-                </tr>
-                <tr v-if="dbInbound.isVMess">
-                    <td>{{ i18n "security" }}</td>
-                    <td>
-                        <a-tag>[[ infoModal.clientSettings.security ]]</a-tag>
-                    </td>
-                </tr>
-                <tr v-if="infoModal.inbound.canEnableTlsFlow()">
-                    <td>Flow</td>
-                    <td v-if="infoModal.clientSettings.flow">
-                        <a-tag>[[ infoModal.clientSettings.flow ]]</a-tag>
-                    </td>
-                    <td v-else>
-                        <a-tag color="orange">{{ i18n "none" }}</a-tag>
-                    </td>
-                </tr>
-                <tr v-if="infoModal.clientSettings.password">
-                    <td>{{ i18n "password" }}</td>
-                    <td>
-                        <a-tooltip :title="[[ infoModal.clientSettings.password  ]]">
-                            <a-tag class="info-large-tag">[[ infoModal.clientSettings.password ]]</a-tag>
-                        </a-tooltip>
-                    </td>
-                </tr>
+                <template v-if="!dbInbound.isWireguard && !dbInbound.isAmneziaWG">
+                    <tr v-if="infoModal.clientSettings.id">
+                        <td>ID</td>
+                        <td>
+                            <a-tag>[[ infoModal.clientSettings.id ]]</a-tag>
+                        </td>
+                    </tr>
+                    <tr v-if="dbInbound.isVMess">
+                        <td>{{ i18n "security" }}</td>
+                        <td>
+                            <a-tag>[[ infoModal.clientSettings.security ]]</a-tag>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.inbound.canEnableTlsFlow()">
+                        <td>Flow</td>
+                        <td v-if="infoModal.clientSettings.flow">
+                            <a-tag>[[ infoModal.clientSettings.flow ]]</a-tag>
+                        </td>
+                        <td v-else>
+                            <a-tag color="orange">{{ i18n "none" }}</a-tag>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.password">
+                        <td>{{ i18n "password" }}</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.password">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.password ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.auth">
+                        <td>Auth</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.auth">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.auth ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.secret">
+                        <td>Secret</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.secret">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.secret ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.adTag">
+                        <td>Ad Tag</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.adTag">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.adTag ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                </template>
+                <template v-else>
+                    <tr v-if="infoModal.clientSettings.publicKey || infoModal.clientSettings.id">
+                        <td>Public Key</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.publicKey || infoModal.clientSettings.id">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.publicKey || infoModal.clientSettings.id ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.privateKey || infoModal.clientSettings.password">
+                        <td>Private Key</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.privateKey || infoModal.clientSettings.password">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.privateKey || infoModal.clientSettings.password ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.psk || infoModal.clientSettings.preSharedKey">
+                        <td>Preshared Key</td>
+                        <td>
+                            <a-tooltip :title="infoModal.clientSettings.psk || infoModal.clientSettings.preSharedKey">
+                                <a-tag class="info-large-tag">[[ infoModal.clientSettings.psk || infoModal.clientSettings.preSharedKey ]]</a-tag>
+                            </a-tooltip>
+                        </td>
+                    </tr>
+                    <tr v-if="infoModal.clientSettings.allowedIPs">
+                        <td>Allowed IPs</td>
+                        <td>
+                            <a-tag color="blue">[[ Array.isArray(infoModal.clientSettings.allowedIPs) ? infoModal.clientSettings.allowedIPs.join(', ') : infoModal.clientSettings.allowedIPs ]]</a-tag>
+                        </td>
+                    </tr>
+                </template>
                 <tr>
                     <td>{{ i18n "status" }}</td>
                     <td>
-                        <a-tag v-if="isEnable" color="green">{{ i18n "enabled" }}</a-tag>
+                        <a-tag color="green" v-if="isEnable">{{ i18n "enabled" }}</a-tag>
                         <a-tag v-else>{{ i18n "disabled" }}</a-tag>
-                        <a-tag v-if="!isActive" color="red">{{ i18n "depleted" }}</a-tag>
+                        <a-tag color="red" v-if="!isActive">{{ i18n "depleted" }}</a-tag>
                     </td>
                 </tr>
                 <tr v-if="infoModal.clientStats">
                     <td>{{ i18n "usage" }}</td>
                     <td>
-                        <a-tag color="green">[[ sizeFormat(infoModal.clientStats.up + infoModal.clientStats.down) ]]
-                        </a-tag>
-                        <a-tag>↑ [[ sizeFormat(infoModal.clientStats.up) ]] / [[ sizeFormat(infoModal.clientStats.down)
-                            ]] ↓
-                        </a-tag>
+                        <a-tag color="green">[[ sizeFormat(infoModal.clientStats.up + infoModal.clientStats.down) ]]</a-tag>
+                        <a-tag>↑ [[ sizeFormat(infoModal.clientStats.up) ]] / [[ sizeFormat(infoModal.clientStats.down) ]] ↓</a-tag>
                     </td>
                 </tr>
                 <tr v-if="infoModal.clientSettings.comment">
                     <td>{{ i18n "comment" }}</td>
                     <td>
-                        <a-tooltip :title="[[ infoModal.clientSettings.comment  ]]">
+                        <a-tooltip :title="infoModal.clientSettings.comment">
                             <a-tag class="info-large-tag">[[ infoModal.clientSettings.comment ]]</a-tag>
                         </a-tooltip>
                     </td>
@@ -219,12 +297,12 @@
                     <td>{{ i18n "pages.inbounds.IPLimitlog" }}</td>
                     <td>
                         <a-tag>[[ infoModal.clientIps ]]</a-tag>
-                        <a-icon type="sync" :spin="refreshing" @click="refreshIPs" style="margin: 0 5px;"></a-icon>
-                        <a-tooltip :title="[[ dbInbound.address ]]">
+                        <a-icon :spin="refreshing" @click="refreshIPs" style="margin: 0 5px;" type="sync"></a-icon>
+                        <a-tooltip :title="dbInbound.address">
                             <template slot="title">
                                 <span>{{ i18n "pages.inbounds.IPLimitlogclear" }}</span>
                             </template>
-                            <a-icon type="delete" @click="clearClientIps"></a-icon>
+                            <a-icon @click="clearClientIps" type="delete"></a-icon>
                         </a-tooltip>
                     </td>
                 </tr>
@@ -237,16 +315,15 @@
                 </tr>
                 <tr>
                     <td>
-                        <a-tag v-if="infoModal.clientStats && infoModal.clientSettings.totalGB > 0"
-                               :color="statsColor(infoModal.clientStats)"> [[ getRemStats() ]]
-                        </a-tag>
+                        <a-tag :color="statsColor(infoModal.clientStats)"
+                               v-if="infoModal.clientStats && infoModal.clientSettings.totalGB > 0"> [[ getRemStats() ]]</a-tag>
                     </td>
                     <td>
-                        <a-tag v-if="infoModal.clientSettings.totalGB > 0" :color="statsColor(infoModal.clientStats)">
+                        <a-tag :color="statsColor(infoModal.clientStats)" v-if="infoModal.clientSettings.totalGB > 0">
                             [[ sizeFormat(infoModal.clientSettings.totalGB) ]]
                         </a-tag>
-                        <a-tag v-else color="purple" class="infinite-tag">
-                            <svg height="10px" width="14px" viewBox="0 0 640 512" fill="currentColor">
+                        <a-tag class="infinite-tag" color="purple" v-else>
+                            <svg fill="currentColor" height="10px" viewBox="0 0 640 512" width="14px">
                                 <path d="M484.4 96C407 96 349.2 164.1 320 208.5C290.8 164.1 233 96 155.6 96C69.75 96 0 167.8 0 256s69.75 160 155.6 160C233.1 416 290.8 347.9 320 303.5C349.2 347.9 407 416 484.4 416C570.3 416 640 344.2 640 256S570.3 96 484.4 96zM155.6 368C96.25 368 48 317.8 48 256s48.25-112 107.6-112c67.75 0 120.5 82.25 137.1 112C276 285.8 223.4 368 155.6 368zM484.4 368c-67.75 0-120.5-82.25-137.1-112C364 226.2 416.6 144 484.4 144C543.8 144 592 194.2 592 256S543.8 368 484.4 368z"
                                       fill="currentColor"></path>
                             </svg>
@@ -263,11 +340,9 @@
                                 </template>
                             </a-tag>
                         </template>
-                        <a-tag v-else-if="infoModal.clientSettings.expiryTime < 0" color="green">[[
-                            infoModal.clientSettings.expiryTime / -86400000 ]] {{ i18n "pages.client.days" }}
-                        </a-tag>
-                        <a-tag v-else color="purple" class="infinite-tag">
-                            <svg height="10px" width="14px" viewBox="0 0 640 512" fill="currentColor">
+                        <a-tag color="green" v-else-if="infoModal.clientSettings.expiryTime < 0">[[ infoModal.clientSettings.expiryTime / -86400000 ]] {{ i18n "pages.client.days" }}</a-tag>
+                        <a-tag class="infinite-tag" color="purple" v-else>
+                            <svg fill="currentColor" height="10px" viewBox="0 0 640 512" width="14px">
                                 <path d="M484.4 96C407 96 349.2 164.1 320 208.5C290.8 164.1 233 96 155.6 96C69.75 96 0 167.8 0 256s69.75 160 155.6 160C233.1 416 290.8 347.9 320 303.5C349.2 347.9 407 416 484.4 416C570.3 416 640 344.2 640 256S570.3 96 484.4 96zM155.6 368C96.25 368 48 317.8 48 256s48.25-112 107.6-112c67.75 0 120.5 82.25 137.1 112C276 285.8 223.4 368 155.6 368zM484.4 368c-67.75 0-120.5-82.25-137.1-112C364 226.2 416.6 144 484.4 144C543.8 144 592 194.2 592 256S543.8 368 484.4 368z"
                                       fill="currentColor"></path>
                             </svg>
@@ -277,25 +352,28 @@
             </table>
             <template v-if="app.subSettings.enable && infoModal.clientSettings.subId">
                 <a-divider>Subscription URL</a-divider>
-                <tr-info-row class="tr-info-row">
+                <!-- MASQUE has no share link format, so only the JSON subscription carries it -->
+                <tr-info-row class="tr-info-row" v-if="!dbInbound.isMasque">
                     <tr-info-title class="tr-info-title">
                         <a-tag color="purple">Subscription Link</a-tag>
                         <a-tooltip title='{{ i18n "copy" }}'>
-                            <a-button size="small" icon="snippets" id="copy-sub-link"
-                                      @click="copyToClipboard('copy-sub-link', infoModal.subLink)"></a-button>
+                            <a-button @click="copyToClipboard('copy-sub-link', infoModal.subLink)" icon="snippets" id="copy-sub-link"
+                                      size="small"></a-button>
                         </a-tooltip>
                     </tr-info-title>
-                    <a :href="[[ infoModal.subLink ]]" target="_blank">[[ infoModal.subLink ]]</a>
+                    <a :href="infoModal.subLink" rel="noopener noreferrer" target="_blank"
+                       style="word-break: break-all; overflow-wrap: anywhere; white-space: normal; line-height: 1.4;">[[ infoModal.subLink ]]</a>
                 </tr-info-row>
                 <tr-info-row class="tr-info-row">
                     <tr-info-title class="tr-info-title">
                         <a-tag color="purple">Json Link</a-tag>
                         <a-tooltip title='{{ i18n "copy" }}'>
-                            <a-button size="small" icon="snippets" id="copy-subJson-link"
-                                      @click="copyToClipboard('copy-subJson-link', infoModal.subJsonLink)"></a-button>
+                            <a-button @click="copyToClipboard('copy-subJson-link', infoModal.subJsonLink)" icon="snippets" id="copy-subJson-link"
+                                      size="small"></a-button>
                         </a-tooltip>
                     </tr-info-title>
-                    <a :href="[[ infoModal.subJsonLink ]]" target="_blank">[[ infoModal.subJsonLink ]]</a>
+                    <a :href="infoModal.subJsonLink" rel="noopener noreferrer" target="_blank"
+                       style="word-break: break-all; overflow-wrap: anywhere; white-space: normal; line-height: 1.4;">[[ infoModal.subJsonLink ]]</a>
                 </tr-info-row>
             </template>
             <template v-if="app.tgBotEnable && infoModal.clientSettings.tgId">
@@ -304,41 +382,66 @@
                     <tr-info-title class="tr-info-title">
                         <a-tag color="blue">[[ infoModal.clientSettings.tgId ]]</a-tag>
                         <a-tooltip title='{{ i18n "copy" }}'>
-                            <a-button size="small" icon="snippets" id="copy-tg-link"
-                                      @click="copyToClipboard('copy-tg-link', infoModal.clientSettings.tgId)"></a-button>
+                            <a-button @click="copyToClipboard('copy-tg-link', infoModal.clientSettings.tgId)" icon="snippets" id="copy-tg-link"
+                                      size="small"></a-button>
                         </a-tooltip>
                     </tr-info-title>
                 </tr-info-row>
             </template>
             <template v-if="dbInbound.hasLink()">
-                <a-divider>URL</a-divider>
-                <tr-info-row v-for="(link,index) in infoModal.links" class="tr-info-row">
+                <a-divider>[[ (dbInbound.isWireguard || dbInbound.isAmneziaWG) ? (dbInbound.isAmneziaWG ? 'AmneziaWG Configuration' : 'WireGuard Configuration') : 'URL' ]]</a-divider>
+                <tr-info-row class="tr-info-row" v-for="(item,index) in infoModal.links">
                     <tr-info-title class="tr-info-title">
-                        <a-tag class="tr-info-tag" color="green">[[ link.remark ]]</a-tag>
+                        <a-tag class="tr-info-tag" color="green">[[ item.remark || ('Peer ' + (index + 1)) ]]</a-tag>
                         <a-tooltip title='{{ i18n "copy" }}'>
-                            <a-button style="min-width: 24px;" size="small" icon="snippets" :id="'copy-url-link-'+index"
-                                      @click="copyToClipboard('copy-url-link-'+index, link.link)"></a-button>
+                            <a-button :id="'copy-url-link-'+index" @click="copyToClipboard('copy-url-link-'+index, (dbInbound.isWireguard || dbInbound.isAmneziaWG) ? getConfString(item) : getLinkString(item))" icon="snippets" size="small"
+                                      style="min-width: 24px;"></a-button>
+                        </a-tooltip>
+                        <a-tooltip title='{{ i18n "download" }}' v-if="dbInbound.isWireguard || dbInbound.isAmneziaWG">
+                            <a-button :style="{ minWidth: '24px' }" @click="FileManager.downloadTextFile(getConfString(item), (item.remark || (dbInbound.isAmneziaWG ? 'amneziawg' : 'wireguard')) + '.conf')" icon="download" size="small"></a-button>
                         </a-tooltip>
                     </tr-info-title>
-                    <code>[[ link.link ]]</code>
+                    <template v-if="dbInbound.isWireguard || dbInbound.isAmneziaWG">
+                        <div style="margin-top: 6px;" v-if="item.url">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                                <span style="font-size: 12px; color: var(--ui-text-muted); font-weight: 600;">Share URL</span>
+                                <a-tooltip title='{{ i18n "copy" }}'>
+                                    <a-button :id="'copy-wg-url-'+index" @click="copyToClipboard('copy-wg-url-'+index, item.url)" icon="snippets" size="small" style="min-width: 24px;"></a-button>
+                                </a-tooltip>
+                            </div>
+                            <code>[[ item.url ]]</code>
+                        </div>
+                        <div style="margin-top: 8px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                                <span style="font-size: 12px; color: var(--ui-text-muted); font-weight: 600;">Configuration (.conf)</span>
+                                <a-tooltip title='{{ i18n "download" }}'>
+                                    <a-button :style="{ minWidth: '24px' }" @click="FileManager.downloadTextFile(getConfString(item), (item.remark || (dbInbound.isAmneziaWG ? 'amneziawg' : 'wireguard')) + '.conf')" icon="download" size="small"></a-button>
+                                </a-tooltip>
+                            </div>
+                            <div class="client-table-odd-row" style="border-radius: 7px; padding: 0.75rem; font-family: monospace; white-space: pre-wrap; word-break: break-all;">[[ getConfString(item) ]]</div>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <code>[[ item.link ]]</code>
+                    </template>
                 </tr-info-row>
             </template>
         </template>
         <template v-else>
             <template v-if="dbInbound.isSS && !inbound.isSSMultiUser">
                 <a-divider>URL</a-divider>
-                <tr-info-row v-for="(link,index) in infoModal.links" class="tr-info-row">
+                <tr-info-row class="tr-info-row" v-for="(item,index) in infoModal.links">
                     <tr-info-title class="tr-info-title">
-                        <a-tag class="tr-info-tag" color="green">[[ link.remark ]]</a-tag>
+                        <a-tag class="tr-info-tag" color="green">[[ item.remark ]]</a-tag>
                         <a-tooltip title='{{ i18n "copy" }}'>
-                            <a-button style="min-width: 24px;" size="small" icon="snippets" :id="'copy-url-link-'+index"
-                                      @click="copyToClipboard('copy-url-link-'+index, link.link)"></a-button>
+                            <a-button :id="'copy-url-link-'+index" @click="copyToClipboard('copy-url-link-'+index, getLinkString(item))" icon="snippets" size="small"
+                                      style="min-width: 24px;"></a-button>
                         </a-tooltip>
                     </tr-info-title>
-                    <code>[[ link.link ]]</code>
+                    <code>[[ item.link ]]</code>
                 </tr-info-row>
             </template>
-            <table v-if="inbound.protocol == Protocols.TUNNEL" class="tr-info-table">
+            <table class="tr-info-table" v-if="inbound.protocol == Protocols.TUNNEL">
                 <tr>
                     <th>{{ i18n "pages.inbounds.targetAddress" }}</th>
                     <th>{{ i18n "pages.inbounds.destinationPort" }}</th>
@@ -360,7 +463,7 @@
                     </td>
                 </tr>
             </table>
-            <table v-if="dbInbound.isMixed" class="tr-info-table">
+            <table class="tr-info-table" v-if="dbInbound.isMixed">
                 <tr>
                     <th>{{ i18n "password" }} Auth</th>
                     <th>{{ i18n "pages.inbounds.enable" }} udp</th>
@@ -394,7 +497,7 @@
                     </tr>
                 </template>
             </table>
-            <table v-if="dbInbound.isHTTP" class="tr-info-table">
+            <table class="tr-info-table" v-if="dbInbound.isHTTP">
                 <tr>
                     <th></th>
                     <th>{{ i18n "username" }}</th>
@@ -409,72 +512,6 @@
                         <a-tag color="green">[[ account.pass ]]</a-tag>
                     </td>
                 </tr>
-            </table>
-            <table v-if="dbInbound.isWireguard" class="tr-info-table">
-                <tr class="client-table-odd-row">
-                    <td>{{ i18n "pages.xray.wireguard.secretKey" }}</td>
-                    <td>[[ inbound.settings.secretKey ]]</td>
-                </tr>
-                <tr>
-                    <td>{{ i18n "pages.xray.wireguard.publicKey" }}</td>
-                    <td>[[ inbound.settings.pubKey ]]</td>
-                </tr>
-                <tr class="client-table-odd-row">
-                    <td>MTU</td>
-                    <td>[[ inbound.settings.mtu ]]</td>
-                </tr>
-                <tr>
-                    <td>No Kernel Tun</td>
-                    <td>[[ inbound.settings.noKernelTun ]]</td>
-                </tr>
-                <template v-for="(peer, index) in inbound.settings.peers">
-                    <tr>
-                        <td colspan="2">
-                            <a-divider>Peer [[ index + 1 ]]</a-divider>
-                        </td>
-                    </tr>
-                    <tr class="client-table-odd-row">
-                        <td>{{ i18n "pages.xray.wireguard.secretKey" }}</td>
-                        <td>[[ peer.privateKey ]]</td>
-                    </tr>
-                    <tr>
-                        <td>{{ i18n "pages.xray.wireguard.publicKey" }}</td>
-                        <td>[[ peer.publicKey ]]</td>
-                    </tr>
-                    <tr class="client-table-odd-row">
-                        <td>{{ i18n "pages.xray.wireguard.psk" }}</td>
-                        <td>[[ peer.psk ]]</td>
-                    </tr>
-                    <tr>
-                        <td>{{ i18n "pages.xray.wireguard.allowedIPs" }}</td>
-                        <td>[[ peer.allowedIPs.join(",") ]]</td>
-                    </tr>
-                    <tr class="client-table-odd-row">
-                        <td>Keep Alive</td>
-                        <td>[[ peer.keepAlive ]]</td>
-                    </tr>
-                    <tr>
-                        <td colspan="2">
-                            <tr-info-row class="tr-info-row">
-                                <tr-info-title class="tr-info-title">
-                                    <a-tag color="blue">Config</a-tag>
-                                    <a-tooltip title='{{ i18n "copy" }}'>
-                                        <a-button style="min-width: 24px;" size="small" icon="snippets"
-                                                  :id="'copy-url-link-'+index"
-                                                  @click="copyToClipboard('copy-url-link-'+index, infoModal.links[index])"></a-button>
-                                    </a-tooltip>
-                                    <a-tooltip title='{{ i18n "download" }}'>
-                                        <a-button :style="{ minWidth: '24px' }" size="small" icon="download"
-                                                  @click="FileManager.downloadTextFile(infoModal.links[index], `peer-${index + 1}.conf`)"></a-button>
-                                    </a-tooltip>
-                                </tr-info-title>
-                                <div v-if="infoModal.links[index]"
-                                     v-html="infoModal.links[index].replaceAll(`\n`,`<br />`)"
-                                     style="border-radius: 1rem; padding: 0.5rem;" class="client-table-odd-row">
-                                </div>
-                            </tr-info-row>
-                        </td>
-                    </tr>
             </table>
         </template>
         </template>
@@ -520,15 +557,24 @@
                 this.clientStats = [];
             }
 
-
             if (app.ipLimitEnable && this.clientSettings) {
                 this.clientSettings.limitIp = this.clientSettings.limitIp || '';
                 refreshIPs(this.clientStats.email).then((ips) => {
                     this.clientIps = ips;
                 });
             }
-            if (this.inbound.protocol == Protocols.WIREGUARD) {
-                this.links = this.inbound.genInboundLinks(dbInbound.remark).split('\r\n');
+            if ([Protocols.WIREGUARD, Protocols.AMNEZIAWG, Protocols.MTPROTO].includes(this.inbound.protocol)) {
+                if (this.clientSettings) {
+                    this.links = this.inbound.genAllLinks(this.dbInbound.remark, app.remarkModel, this.clientSettings);
+                } else {
+                    const clients = (this.inbound.clients && this.inbound.clients.length > 0) ? this.inbound.clients : (this.inbound.settings?.peers || []);
+                    this.links = [];
+                    clients.forEach((c, index) => {
+                        this.inbound.genAllLinks(this.dbInbound.remark, app.remarkModel, c).forEach(l => {
+                            this.links.push(l);
+                        });
+                    });
+                }
             } else {
                 this.links = this.inbound.genAllLinks(this.dbInbound.remark, app.remarkModel, this.clientSettings);
             }
@@ -577,6 +623,35 @@
             },
         },
         methods: {
+            getLinkString(item) {
+                if (!item) return '';
+                if (typeof item === 'string') return item;
+                if (typeof item === 'object' && typeof item.link === 'string') return item.link;
+                return '';
+            },
+            getConfString(item) {
+                if (!item) return '';
+                if (typeof item === 'string') {
+                    if (item.startsWith('vpn://')) {
+                        try {
+                            const raw = item.slice(6).split('#')[0];
+                            return atob(raw.replace(/-/g, '+').replace(/_/g, '/'));
+                        } catch (e) {}
+                    }
+                    return item;
+                }
+                if (item.conf) return item.conf;
+                if (typeof item.link === 'string') {
+                    if (item.link.startsWith('vpn://')) {
+                        try {
+                            const raw = item.link.slice(6).split('#')[0];
+                            return atob(raw.replace(/-/g, '+').replace(/_/g, '/'));
+                        } catch (e) {}
+                    }
+                    return item.link;
+                }
+                return '';
+            },
             copyToClipboard(elementId, content) {
                 this.infoModal.clipboard = new ClipboardJS('#' + elementId, {
                     text: () => content,

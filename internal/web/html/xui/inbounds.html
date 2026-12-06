@@ -1,41 +1,23 @@
 <!DOCTYPE html>
 <html lang="en">
-{{template "head" .}}
+{{ template "head" . }}
+<link href="{{ .base_path }}assets/codemirror/codemirror.min.css?{{ .cur_ver }}" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/fold/foldgutter.css" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/xq.min.css?{{ .cur_ver }}" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/lint/lint.css" rel="stylesheet">
+
+<script src="{{ .base_path }}assets/codemirror/codemirror.min.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/codemirror/javascript.js"></script>
+<script src="{{ .base_path }}assets/codemirror/jshint.js"></script>
+<script src="{{ .base_path }}assets/codemirror/jsonlint.js"></script>
+<script src="{{ .base_path }}assets/codemirror/lint/lint.js"></script>
+<script src="{{ .base_path }}assets/codemirror/lint/javascript-lint.js"></script>
+<script src="{{ .base_path }}assets/codemirror/fold/foldcode.js"></script>
+<script src="{{ .base_path }}assets/codemirror/fold/foldgutter.js"></script>
+<script src="{{ .base_path }}assets/codemirror/fold/brace-fold.js"></script>
 <style>
-    .ant-table:not(.ant-table-expanded-row .ant-table) {
-        outline: 1px solid #f0f0f0;
-        outline-offset: -1px;
-        border-radius: 1rem;
-        overflow-x: hidden;
-    }
-
-    .dark .ant-table:not(.ant-table-expanded-row .ant-table) {
-        outline-color: var(--dark-color-table-ring);
-    }
-
     .ant-table .ant-table-content .ant-table-scroll .ant-table-body {
         overflow-y: hidden;
-    }
-
-    .ant-table .ant-table-content .ant-table-tbody tr:last-child .ant-table-wrapper {
-        margin: -10px 22px !important;
-    }
-
-    .ant-table .ant-table-content .ant-table-tbody tr:last-child .ant-table-wrapper .ant-table {
-        border-bottom-left-radius: 1rem;
-        border-bottom-right-radius: 1rem;
-    }
-
-    .ant-table .ant-table-content .ant-table-tbody tr:last-child tr:last-child td {
-        border-bottom-color: transparent;
-    }
-
-    .ant-table .ant-table-tbody tr:last-child.ant-table-expanded-row .ant-table-wrapper .ant-table-tbody > tr:last-child > td:first-child {
-        border-bottom-left-radius: 6px;
-    }
-
-    .ant-table .ant-table-tbody tr:last-child.ant-table-expanded-row .ant-table-wrapper .ant-table-tbody > tr:last-child > td:last-child {
-        border-bottom-right-radius: 6px;
     }
 
     @media (min-width: 769px) {
@@ -49,13 +31,36 @@
             padding: .5rem;
         }
 
-        .ant-table .ant-table-content .ant-table-tbody tr:last-child .ant-table-wrapper {
-            margin: -10px 2px !important;
+        .inbounds-table .ant-table-thead > tr > th {
+            padding-right: 6px !important;
+            padding-left: 6px !important;
         }
-    }
 
-    .ant-col-sm-24 {
-        margin: 0.5rem -2rem 0.5rem 2rem;
+        .inbounds-table .ant-table-tbody > tr > td {
+            padding: 9px 6px !important;
+        }
+
+        .inbounds-table .ant-table-tbody > tr:not(.ant-table-expanded-row) > td:first-child {
+            white-space: nowrap;
+            text-align: center;
+        }
+
+        .inbounds-table .ant-table-tbody > tr:not(.ant-table-expanded-row) > td:nth-child(2) {
+            white-space: nowrap;
+        }
+
+        .inbounds-table .ant-table-tbody > tr:not(.ant-table-expanded-row) > td:nth-child(3) {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .inbound-row-actions {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            vertical-align: middle;
+        }
     }
 
     tr.hideExpandIcon .ant-table-row-expand-icon {
@@ -64,28 +69,30 @@
 
     .infinite-tag {
         padding: 0 5px;
-        border-radius: 2rem;
         min-width: 50px;
         min-height: 22px;
     }
 
     .infinite-bar .ant-progress-inner .ant-progress-bg {
-        background-color: #F2EAF1;
-        border: #D5BED2 solid 1px;
+        background-color: var(--ui-primary);
     }
 
     .dark .infinite-bar .ant-progress-inner .ant-progress-bg {
-        background-color: #7a316f !important;
-        border: #7a316f solid 1px;
+        background-color: var(--ui-primary) !important;
+        border-color: var(--ui-primary);
     }
 
     .ant-collapse {
-        margin: 5px 0;
+        margin: 5px 5px;
     }
 
     .info-large-tag {
-        max-width: 200px;
+        max-width: 360px;
         overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        display: inline-block;
+        vertical-align: middle;
     }
 
     .online-animation .ant-badge-status-dot {
@@ -150,96 +157,91 @@
 </style>
 
 <body>
-<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+<a-layout :class="themeSwitcher.currentTheme" id="app" v-cloak>
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <transition name="list" appear>
-                    <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
+            <a-spin :delay="500" :spinning="spinning" tip='{{ i18n "loading" }}'>
+                <transition appear name="list">
+                    <a-alert closable color="red" description='{{ i18n "secAlertSsl" }}'
                              message='{{ i18n "secAlertTitle" }}'
-                             color="red"
-                             description='{{ i18n "secAlertSsl" }}'
-                             show-icon closable>
+                             show-icon
+                             style="margin-bottom: 10px"
+                             type="error" v-if="showAlert">
                     </a-alert>
                 </transition>
-                <transition name="list" appear>
-                    <a-card hoverable>
-                        <a-row>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                {{ i18n "pages.inbounds.totalDownUp" }}:
+                <transition appear name="list">
+                    <a-card hoverable class="page-stats-card">
+                        <div class="stats-items-wrap">
+                            <span class="stats-item">
+                                <a-icon type="swap" style="color: #3b82f6;"></a-icon>
+                                <span>{{ i18n "pages.inbounds.totalDownUp" }}:</span>
                                 <a-tag color="green">[[ sizeFormat(total.up) ]] / [[ sizeFormat(total.down) ]]</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                {{ i18n "pages.inbounds.totalUsage" }}:
+                            </span>
+                            <span class="stats-item">
+                                <a-icon type="pie-chart" style="color: #10b981;"></a-icon>
+                                <span>{{ i18n "pages.inbounds.totalUsage" }}:</span>
                                 <a-tag color="green">[[ sizeFormat(total.up + total.down) ]]</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                {{ i18n "pages.inbounds.inboundCount" }}:
+                            </span>
+                            <span class="stats-item">
+                                <a-icon type="cluster" style="color: #8b5cf6;"></a-icon>
+                                <span>{{ i18n "pages.inbounds.inboundCount" }}:</span>
                                 <a-tag color="green">[[ dbInbounds.length ]]</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <template>
-                                    <div>
-                                        <a-back-top :target="() => document.getElementById('content-layout')"
-                                                    visibility-height="200"></a-back-top>
-                                        {{ i18n "clients" }}:
-                                        <a-tag color="green">[[ total.clients ]]</a-tag>
-                                        <a-popover title='{{ i18n "disabled" }}'
-                                                   :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in total.deactive">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag v-if="total.deactive.length">[[ total.deactive.length ]]</a-tag>
-                                        </a-popover>
-                                        <a-popover title='{{ i18n "depleted" }}'
-                                                   :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in total.depleted">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag color="red" v-if="total.depleted.length">[[ total.depleted.length
-                                                ]]
-                                            </a-tag>
-                                        </a-popover>
-                                        <a-popover title='{{ i18n "depletingSoon" }}'
-                                                   :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in total.expiring">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag color="orange" v-if="total.expiring.length">[[ total.expiring.length
-                                                ]]
-                                            </a-tag>
-                                        </a-popover>
-                                        <a-popover title='{{ i18n "online" }}'
-                                                   :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in onlineClients">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag color="blue" v-if="onlineClients.length">[[ onlineClients.length ]]
-                                            </a-tag>
-                                        </a-popover>
-                                    </div>
-                                </template>
-                            </a-col>
-                        </a-row>
+                            </span>
+                            <span class="stats-item">
+                                <a-back-top :target="() => document.getElementById('content-layout')"
+                                            visibility-height="200"></a-back-top>
+                                <a-icon type="team" style="color: #06b6d4;"></a-icon>
+                                <span>{{ i18n "clients" }}:</span>
+                                <a-tag color="green" style="cursor: pointer;" @click="goToClients()">[[ total.clients ]]</a-tag>
+                                <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                           title='{{ i18n "disabled" }}'>
+                                    <template slot="content">
+                                        <p v-for="clientEmail in total.deactive">[[ clientEmail ]]</p>
+                                    </template>
+                                    <a-tag v-if="total.deactive.length">[[ total.deactive.length ]]</a-tag>
+                                </a-popover>
+                                <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                           title='{{ i18n "depleted" }}'>
+                                    <template slot="content">
+                                        <p v-for="clientEmail in total.depleted">[[ clientEmail ]]</p>
+                                    </template>
+                                    <a-tag color="red" v-if="total.depleted.length">[[ total.depleted.length ]]</a-tag>
+                                </a-popover>
+                                <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                           title='{{ i18n "depletingSoon" }}'>
+                                    <template slot="content">
+                                        <p v-for="clientEmail in total.expiring">[[ clientEmail ]]</p>
+                                    </template>
+                                    <a-tag color="orange" v-if="total.expiring.length">[[ total.expiring.length ]]</a-tag>
+                                </a-popover>
+                                <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                           title='{{ i18n "online" }}'>
+                                    <template slot="content">
+                                        <p v-for="clientEmail in onlineClients">[[ clientEmail ]]</p>
+                                    </template>
+                                    <a-tag color="blue" v-if="onlineClients.length">[[ onlineClients.length ]]</a-tag>
+                                </a-popover>
+                            </span>
+                        </div>
                     </a-card>
                 </transition>
-                <transition name="list" appear>
+                <transition appear name="list">
                     <a-card hoverable>
                         <div slot="title">
                             <a-row>
-                                <a-col :xs="12" :sm="12" :lg="12">
-                                    <a-button type="primary" icon="plus" @click="openAddInbound">
+                                <a-col :lg="12" :sm="12" :xs="12">
+                                    <a-button @click="openAddInbound" icon="plus" type="primary" :disabled="!userCaps.canCreateInbounds">
                                         <template v-if="!isMobile">{{ i18n "pages.inbounds.addInbound" }}</template>
                                     </a-button>
                                     <a-dropdown :trigger="['click']">
-                                        <a-button type="primary" icon="menu">
+                                        <a-button icon="menu" type="primary">
                                             <template v-if="!isMobile">{{ i18n "pages.inbounds.generalActions" }}
                                             </template>
                                         </a-button>
-                                        <a-menu slot="overlay" @click="a => generalActions(a)"
-                                                :theme="themeSwitcher.currentTheme">
-                                            <a-menu-item key="import">
+                                        <a-menu :theme="themeSwitcher.currentTheme" @click="a => generalActions(a)"
+                                                slot="overlay">
+                                            <a-menu-item key="import" :disabled="!userCaps.canCreateInbounds">
                                                 <a-icon type="import"></a-icon>
                                                 {{ i18n "pages.inbounds.importInbound" }}
                                             </a-menu-item>
@@ -249,212 +251,169 @@
                                             </a-menu-item>
                                             <a-menu-item key="subs" v-if="subSettings.enable">
                                                 <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export" }} - {{ i18n
-                                                "pages.settings.subSettings" }}
+                                                {{ i18n "pages.inbounds.export" }} - {{ i18n "pages.settings.subSettings" }}
                                             </a-menu-item>
-                                            <a-menu-item key="resetInbounds">
+                                            <a-menu-item key="resetInbounds" :disabled="!userCaps.isAdmin">
                                                 <a-icon type="reload"></a-icon>
                                                 {{ i18n "pages.inbounds.resetAllTraffic" }}
                                             </a-menu-item>
-                                            <a-menu-item key="resetClients">
-                                                <a-icon type="file-done"></a-icon>
-                                                {{ i18n "pages.inbounds.resetAllClientTraffics" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="delDepletedClients" style="color: #FF4D4F;">
-                                                <a-icon type="rest"></a-icon>
-                                                {{ i18n "pages.inbounds.delDepletedClients" }}
-                                            </a-menu-item>
-                                        </a-menu>
-                                    </a-dropdown>
-                                    <a-dropdown :trigger="['click']">
-                                        <a-button type="primary" icon="sort-ascending"></a-button>
-                                        <a-menu slot="overlay" @click="a => sortClients(a.key)"
-                                                :theme="themeSwitcher.currentTheme" :selected-keys="[clientSortBy]">
-                                            <a-menu-item key="default">{{ i18n "default" }}</a-menu-item>
-                                            <a-menu-item key="alphabet">{{ i18n "alphabet" }}</a-menu-item>
-                                            <a-menu-item key="remainingTime">{{ i18n "remained" }}</a-menu-item>
                                         </a-menu>
                                     </a-dropdown>
                                 </a-col>
-                                <a-col :xs="12" :sm="12" :lg="12" style="text-align: right;">
-                                    <a-select v-model="refreshInterval"
-                                              style="width: 65px;"
-                                              v-if="isRefreshEnabled"
-                                              @change="changeRefreshInterval"
-                                              :dropdown-class-name="themeSwitcher.currentTheme">
-                                        <a-select-option v-for="key in [5,10,15,20,25,30,60]" :value="key*1000">[[ key
-                                            ]]s
-                                        </a-select-option>
-                                    </a-select>
-                                    <a-icon type="sync" :spin="refreshing" @click="manualRefresh"
-                                            style="margin: 0 5px;"></a-icon>
-                                    <a-switch v-model="isRefreshEnabled" @change="toggleRefresh"></a-switch>
+                                <a-col :lg="12" :sm="12" :xs="12" style="text-align: right; display: flex; align-items: center; justify-content: flex-end;">
+                                    <a-dropdown :trigger="['click']" placement="bottomRight">
+                                        <a-button :type="isRefreshEnabled ? 'primary' : 'default'" :ghost="isRefreshEnabled">
+                                            <a-icon :spin="refreshing" type="sync"></a-icon>
+                                            <span v-if="isRefreshEnabled" style="margin-left: 4px; font-weight: 500;">[[ refreshInterval / 1000 ]]s</span>
+                                            <a-icon type="down" style="font-size: 10px; margin-left: 4px;"></a-icon>
+                                        </a-button>
+                                        <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
+                                            <a-menu-item key="manual" @click="manualRefresh">
+                                                <a-icon :spin="refreshing" type="sync"></a-icon>
+                                                <span style="margin-left: 6px;">{{ i18n "pages.inbounds.refresh" }}</span>
+                                            </a-menu-item>
+                                            <a-menu-divider></a-menu-divider>
+                                            <a-menu-item key="toggle" @click="toggleRefresh">
+                                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+                                                    <span>{{ i18n "pages.inbounds.autoRefresh" }}</span>
+                                                    <a-switch size="small" :checked="isRefreshEnabled" @click.stop.prevent="toggleRefresh"></a-switch>
+                                                </div>
+                                            </a-menu-item>
+                                            <template v-if="isRefreshEnabled">
+                                                <a-menu-divider></a-menu-divider>
+                                                <a-menu-item-group title='{{ i18n "pages.inbounds.autoRefreshInterval" }}'>
+                                                    <a-menu-item v-for="key in [5,10,15,30,60]" :key="'interval-' + key" @click="setRefreshInterval(key * 1000)">
+                                                        <div style="display: flex; align-items: center; justify-content: space-between; min-width: 90px;">
+                                                            <span>[[ key ]]s</span>
+                                                            <a-icon type="check" v-if="refreshInterval === key * 1000" style="color: var(--ui-primary); font-size: 11px;"></a-icon>
+                                                        </div>
+                                                    </a-menu-item>
+                                                </a-menu-item-group>
+                                            </template>
+                                        </a-menu>
+                                    </a-dropdown>
                                 </a-col>
                             </a-row>
                         </div>
-                        <div :style="isMobile ? '' : 'display: flex; align-items: center; justify-content: flex-start;'">
-                            <a-switch v-model="enableFilter" style="margin-right: .5rem;">
-                                <a-icon slot="checkedChildren" type="search"></a-icon>
-                                <a-icon slot="unCheckedChildren" type="filter"></a-icon>
-                            </a-switch>
-                            <a-input v-if="!enableFilter" v-model.lazy="searchKey" placeholder='{{ i18n "search" }}'
-                                     autofocus style="max-width: 250px" :size="isMobile ? 'small' : ''"></a-input>
-                            <a-radio-group v-if="enableFilter" v-model="filterBy" @change="filterInbounds"
-                                           button-style="solid" :size="isMobile ? 'small' : ''">
-                                <a-radio-button value="">{{ i18n "none" }}</a-radio-button>
-                                <a-radio-button value="deactive">{{ i18n "disabled" }}</a-radio-button>
-                                <a-radio-button value="depleted">{{ i18n "depleted" }}</a-radio-button>
-                                <a-radio-button value="expiring">{{ i18n "depletingSoon" }}</a-radio-button>
-                                <a-radio-button value="online">{{ i18n "online" }}</a-radio-button>
-                            </a-radio-group>
+                        <div :style="isMobile ? 'display: flex; flex-wrap: nowrap; gap: 6px; align-items: center;' : 'display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex-wrap: wrap;'">
+                            <a-input :size="isMobile ? 'small' : ''" autofocus placeholder='{{ i18n "search" }}'
+                                     :style="isMobile ? 'flex: 1; min-width: 0;' : 'max-width: 250px'" v-model.lazy="searchKey"></a-input>
+                            <a-select v-if="nodes.length > 0" :dropdown-class-name="themeSwitcher.currentTheme"
+                                      :size="isMobile ? 'small' : ''" :style="isMobile ? 'width: 130px; flex-shrink: 0;' : 'min-width: 170px;'"
+                                      v-model="nodeFilter" @change="applyFilters">
+                                <a-select-option :value="-1">{{ i18n "pages.nodes.allNodes" }}</a-select-option>
+                                <a-select-option :value="0">{{ i18n "pages.nodes.localNode" }}</a-select-option>
+                                <a-select-option v-for="n in nodes" :key="n.id" :value="n.id">
+                                    [[ n.name ]] ([[ n.address ]])
+                                </a-select-option>
+                            </a-select>
                         </div>
                         <a-back-top></a-back-top>
-                        <a-table :columns="isMobile ? mobileColumns : columns" :row-key="dbInbound => dbInbound.id"
-                                 :data-source="searchedInbounds"
-                                 :scroll="isMobile ? {} : { x: 1000 }"
+                        <a-table :columns="isMobile ? mobileColumns : columns" :data-source="searchedInbounds"
+                                 class="inbounds-table"
                                  :pagination=pagination(searchedInbounds)
-                                 :expand-icon-as-cell="false"
-                                 :expand-row-by-click="false"
-                                 :expand-icon-column-index="0"
-                                 :indent-size="0"
-                                 :row-class-name="dbInbound => (dbInbound.isMultiUser() ? '' : 'hideExpandIcon')"
+                                 :row-key="dbInbound => dbInbound.id"
+                                 :scroll="isMobile ? {} : { x: 1000 }"
                                  style="margin-top: 10px">
                             <template slot="action" slot-scope="text, dbInbound">
+                                <!-- Reorder controls: move up/down (disabled at boundaries) -->
+                                <span class="inbound-row-actions">
+                                <template v-if="!isMobile && userCaps.canEditInbounds">
+                                    <a-tooltip title='{{ i18n "moveUp" }}'>
+                                        <a-icon @click.stop="moveUp(dbInbound.id)" style="margin-right:6px; cursor: pointer;"
+                                                type="arrow-up"
+                                                v-if="!isFirst(dbInbound.id)"></a-icon>
+                                        <a-icon style="margin-right:6px; opacity:0.35; cursor: default;" type="arrow-up"
+                                                v-else></a-icon>
+                                    </a-tooltip>
+                                    <a-tooltip title='{{ i18n "moveDown" }}'>
+                                        <a-icon @click.stop="moveDown(dbInbound.id)" style="margin-right:6px; cursor: pointer;"
+                                                type="arrow-down"
+                                                v-if="!isLast(dbInbound.id)"></a-icon>
+                                        <a-icon style="margin-right:6px; opacity:0.35; cursor: default;" type="arrow-down"
+                                                v-else></a-icon>
+                                    </a-tooltip>
+                                </template>
                                 <a-dropdown :trigger="['click']">
-                                    <a-icon @click="e => e.preventDefault()" type="more"
-                                            style="font-size: 20px; text-decoration: solid;"></a-icon>
-                                    <a-menu slot="overlay" @click="a => clickAction(a, dbInbound)"
-                                            :theme="themeSwitcher.currentTheme">
-                                        <a-menu-item key="edit">
+                                    <a-icon @click="e => e.preventDefault()" style="font-size: 20px; text-decoration: solid;"
+                                            type="more"></a-icon>
+                                    <a-menu :theme="themeSwitcher.currentTheme" @click="a => clickAction(a, dbInbound)"
+                                            slot="overlay">
+                                        <a-menu-item key="moveUp" v-if="isMobile && userCaps.canEditInbounds && !isFirst(dbInbound.id)">
+                                            <a-icon type="arrow-up"></a-icon>
+                                            {{ i18n "moveUp" }}
+                                        </a-menu-item>
+                                        <a-menu-item key="moveDown" v-if="isMobile && userCaps.canEditInbounds && !isLast(dbInbound.id)">
+                                            <a-icon type="arrow-down"></a-icon>
+                                            {{ i18n "moveDown" }}
+                                        </a-menu-item>
+                                        <a-menu-item key="edit" :disabled="!userCaps.canEditInbounds">
                                             <a-icon type="edit"></a-icon>
                                             {{ i18n "edit" }}
                                         </a-menu-item>
+                                        <a-menu-item key="addClient" v-if="dbInbound.isMultiUser()" :disabled="!userCaps.canCreateClients">
+                                            <a-icon type="user-add"></a-icon>
+                                            {{ i18n "pages.client.add" }}
+                                        </a-menu-item>
+                                        <a-menu-item key="addBulkClient" v-if="dbInbound.isMultiUser()" :disabled="!userCaps.canCreateClients">
+                                            <a-icon type="usergroup-add"></a-icon>
+                                            {{ i18n "pages.client.bulk" }}
+                                        </a-menu-item>
+                                        <a-menu-item key="viewClients" v-if="dbInbound.isMultiUser()">
+                                            <a-icon type="team"></a-icon>
+                                            {{ i18n "clients" }}
+                                        </a-menu-item>
                                         <a-menu-item key="qrcode"
-                                                     v-if="(dbInbound.isSS && !dbInbound.toInbound().isSSMultiUser) || dbInbound.isWireguard">
+                                            v-if="(dbInbound.isSS && !dbInbound.toInbound().isSSMultiUser) && userCaps.canViewLinks">
                                             <a-icon type="qrcode"></a-icon>
                                             {{ i18n "qrCode" }}
                                         </a-menu-item>
-                                        <template v-if="dbInbound.isMultiUser()">
-                                            <a-menu-item key="addClient">
-                                                <a-icon type="user-add"></a-icon>
-                                                {{ i18n "pages.client.add"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="addBulkClient">
-                                                <a-icon type="usergroup-add"></a-icon>
-                                                {{ i18n "pages.client.bulk"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="resetClients">
-                                                <a-icon type="file-done"></a-icon>
-                                                {{ i18n "pages.inbounds.resetInboundClientTraffics"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="export">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="subs" v-if="subSettings.enable">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export" }} - {{ i18n
-                                                "pages.settings.subSettings" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="delDepletedClients" style="color: #FF4D4F;">
-                                                <a-icon type="rest"></a-icon>
-                                                {{ i18n "pages.inbounds.delDepletedClients" }}
-                                            </a-menu-item>
-                                        </template>
-                                        <template v-else>
-                                            <a-menu-item key="showInfo">
-                                                <a-icon type="info-circle"></a-icon>
-                                                {{ i18n "info"}}
-                                            </a-menu-item>
-                                        </template>
-                                        <a-menu-item key="clipboard">
+                                        <a-menu-item key="showInfo">
+                                            <a-icon type="info-circle"></a-icon>
+                                            {{ i18n "info" }}
+                                        </a-menu-item>
+                                        <a-menu-item key="clipboard" :disabled="!userCaps.canViewLinks">
                                             <a-icon type="copy"></a-icon>
                                             {{ i18n "pages.inbounds.exportInbound" }}
                                         </a-menu-item>
-                                        <a-menu-item key="resetTraffic">
+                                        <a-menu-item key="resetTraffic" :disabled="!userCaps.canResetTraffic">
                                             <a-icon type="retweet"></a-icon>
                                             {{ i18n "pages.inbounds.resetTraffic" }}
                                         </a-menu-item>
-                                        <a-menu-item key="clone">
+                                        <a-menu-item key="clone" :disabled="!userCaps.canCreateInbounds">
                                             <a-icon type="block"></a-icon>
-                                            {{ i18n "pages.inbounds.clone"}}
+                                            {{ i18n "pages.inbounds.clone" }}
                                         </a-menu-item>
-                                        <a-menu-item key="delete">
-                      <span style="color: #FF4D4F">
-                        <a-icon type="delete"></a-icon> {{ i18n "delete"}}
+                                        <a-menu-item key="delete" :disabled="!userCaps.canDeleteInbounds">
+                      <span style="color: var(--ui-danger)">
+                        <a-icon type="delete"></a-icon> {{ i18n "delete" }}
                       </span>
                                         </a-menu-item>
                                         <a-menu-item v-if="isMobile">
-                                            <a-switch size="small" v-model="dbInbound.enable"
-                                                      @change="switchEnable(dbInbound.id,dbInbound.enable)"></a-switch>
+                                            <a-switch :disabled="!userCaps.canEditInbounds" @change="switchEnable(dbInbound.id,dbInbound.enable)" size="small"
+                                                      v-model="dbInbound.enable"></a-switch>
                                             {{ i18n "pages.inbounds.enable" }}
                                         </a-menu-item>
                                     </a-menu>
                                 </a-dropdown>
+                                </span>
                             </template>
                             <template slot="protocol" slot-scope="text, dbInbound">
-                                <a-tag style="margin:0;" color="purple">[[ dbInbound.protocol ]]</a-tag>
+                                <a-tag color="purple" style="margin:0;">[[ dbInbound.protocol ]]</a-tag>
                                 <template
                                         v-if="dbInbound.isVMess || dbInbound.isVLess || dbInbound.isTrojan || dbInbound.isSS">
-                                    <a-tag style="margin:0;" color="green">[[ dbInbound.toInbound().stream.network ]]
-                                    </a-tag>
-                                    <a-tag style="margin:0;" v-if="dbInbound.toInbound().stream.isTls" color="blue">
-                                        TLS
-                                    </a-tag>
-                                    <a-tag style="margin:0;" v-if="dbInbound.toInbound().stream.isReality" color="blue">
-                                        Reality
-                                    </a-tag>
+                                    <a-tag color="green" style="margin:0;">[[ dbInbound.toInbound().stream.network ]]</a-tag>
+                                    <a-tag color="blue" style="margin:0;" v-if="dbInbound.toInbound().stream.isTls">TLS</a-tag>
+                                    <a-tag color="blue" style="margin:0;" v-if="dbInbound.toInbound().stream.isReality">Reality</a-tag>
                                 </template>
                             </template>
                             <template slot="clients" slot-scope="text, dbInbound">
-                                <template v-if="clientCount[dbInbound.id]">
-                                    <a-tag style="margin:0;" color="green">[[ clientCount[dbInbound.id].clients ]]
+                                <span v-if="dbInbound.isMultiUser()" @click.stop="goToClients(dbInbound.id)" style="cursor: pointer; display: inline-block;">
+                                    <a-tag :color="getInboundClientCount(dbInbound.id) > 0 ? 'blue' : 'orange'" style="margin:0; cursor:pointer;" @click.native.stop="goToClients(dbInbound.id)" @click.stop="goToClients(dbInbound.id)">
+                                        <a-icon :type="getInboundClientCount(dbInbound.id) > 0 ? 'team' : 'user-add'"></a-icon> [[ getInboundClientCount(dbInbound.id) ]] {{ i18n "clients" }}
                                     </a-tag>
-                                    <a-popover title='{{ i18n "disabled" }}'
-                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].deactive">[[ clientEmail
-                                                ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;"
-                                               v-if="clientCount[dbInbound.id].deactive.length">[[
-                                            clientCount[dbInbound.id].deactive.length ]]
-                                        </a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "depleted" }}'
-                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].depleted">[[ clientEmail
-                                                ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" color="red"
-                                               v-if="clientCount[dbInbound.id].depleted.length">[[
-                                            clientCount[dbInbound.id].depleted.length ]]
-                                        </a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "depletingSoon" }}'
-                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].expiring">[[ clientEmail
-                                                ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" color="orange"
-                                               v-if="clientCount[dbInbound.id].expiring.length">[[
-                                            clientCount[dbInbound.id].expiring.length ]]
-                                        </a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "online" }}'
-                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].online">[[ clientEmail
-                                                ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" color="blue"
-                                               v-if="clientCount[dbInbound.id].online.length">[[
-                                            clientCount[dbInbound.id].online.length ]]
-                                        </a-tag>
-                                    </a-popover>
-                                </template>
+                                </span>
+                                <span v-else style="color: var(--ui-text-muted); font-size: 13px;">-</span>
                             </template>
                             <template slot="traffic" slot-scope="text, dbInbound">
                                 <a-popover :overlay-class-name="themeSwitcher.currentTheme">
@@ -466,8 +425,7 @@
                                             </tr>
                                             <tr v-if="dbInbound.total > 0 &&  dbInbound.up + dbInbound.down < dbInbound.total">
                                                 <td>{{ i18n "remained" }}</td>
-                                                <td>[[ sizeFormat(dbInbound.total - dbInbound.up - dbInbound.down) ]]
-                                                </td>
+                                                <td>[[ sizeFormat(dbInbound.total - dbInbound.up - dbInbound.down) ]]</td>
                                             </tr>
                                         </table>
                                     </template>
@@ -477,7 +435,7 @@
                                             [[ sizeFormat(dbInbound.total) ]]
                                         </template>
                                         <template v-else>
-                                            <svg height="10px" width="14px" viewBox="0 0 640 512" fill="currentColor">
+                                            <svg fill="currentColor" height="10px" viewBox="0 0 640 512" width="14px">
                                                 <path d="M484.4 96C407 96 349.2 164.1 320 208.5C290.8 164.1 233 96 155.6 96C69.75 96 0 167.8 0 256s69.75 160 155.6 160C233.1 416 290.8 347.9 320 303.5C349.2 347.9 407 416 484.4 416C570.3 416 640 344.2 640 256S570.3 96 484.4 96zM155.6 368C96.25 368 48 317.8 48 256s48.25-112 107.6-112c67.75 0 120.5 82.25 137.1 112C276 285.8 223.4 368 155.6 368zM484.4 368c-67.75 0-120.5-82.25-137.1-112C364 226.2 416.6 144 484.4 144C543.8 144 592 194.2 592 256S543.8 368 484.4 368z"
                                                       fill="currentColor"></path>
                                             </svg>
@@ -486,54 +444,67 @@
                                 </a-popover>
                             </template>
                             <template slot="enable" slot-scope="text, dbInbound">
-                                <a-switch v-model="dbInbound.enable"
-                                          @change="switchEnable(dbInbound.id,dbInbound.enable)"></a-switch>
+                                <a-switch :disabled="!userCaps.canEditInbounds" @change="switchEnable(dbInbound.id,dbInbound.enable)"
+                                          v-model="dbInbound.enable"></a-switch>
+                            </template>
+                            <template slot="node" slot-scope="text, dbInbound">
+                                <a-tag v-if="dbInbound.nodeId > 0" color="cyan" style="margin:0;">
+                                    <a-icon type="cluster" style="margin-right:4px;"></a-icon>[[ getNodeLabel(dbInbound.nodeId) ]]
+                                </a-tag>
+                                <a-tag v-else style="margin:0;">{{ i18n "pages.nodes.localShort" }}</a-tag>
                             </template>
                             <template slot="expiryTime" slot-scope="text, dbInbound">
-                                <a-popover v-if="dbInbound.expiryTime > 0"
-                                           :overlay-class-name="themeSwitcher.currentTheme">
+                                <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                           v-if="dbInbound.expiryTime > 0">
                                     <template slot="content" v-if="app.datepicker === 'gregorian'">
                                         [[ DateUtil.formatMillis(dbInbound.expiryTime) ]]
                                     </template>
-                                    <template v-else slot="content">
+                                    <template slot="content" v-else>
                                         [[ DateUtil.convertToJalalian(moment(dbInbound.expiryTime)) ]]
                                     </template>
-                                    <a-tag style="min-width: 50px;"
-                                           :color="usageColor(new Date().getTime(), app.expireDiff, dbInbound._expiryTime)">
+                                    <a-tag :color="usageColor(new Date().getTime(), app.expireDiff, dbInbound._expiryTime)"
+                                           style="min-width: 50px;">
                                         [[ remainedDays(dbInbound._expiryTime) ]]
                                     </a-tag>
                                 </a-popover>
-                                <a-tag v-else color="purple" class="infinite-tag">
-                                    <svg height="10px" width="14px" viewBox="0 0 640 512" fill="currentColor">
+                                <a-tag class="infinite-tag" color="purple" v-else>
+                                    <svg fill="currentColor" height="10px" viewBox="0 0 640 512" width="14px">
                                         <path d="M484.4 96C407 96 349.2 164.1 320 208.5C290.8 164.1 233 96 155.6 96C69.75 96 0 167.8 0 256s69.75 160 155.6 160C233.1 416 290.8 347.9 320 303.5C349.2 347.9 407 416 484.4 416C570.3 416 640 344.2 640 256S570.3 96 484.4 96zM155.6 368C96.25 368 48 317.8 48 256s48.25-112 107.6-112c67.75 0 120.5 82.25 137.1 112C276 285.8 223.4 368 155.6 368zM484.4 368c-67.75 0-120.5-82.25-137.1-112C364 226.2 416.6 144 484.4 144C543.8 144 592 194.2 592 256S543.8 368 484.4 368z"
                                               fill="currentColor"></path>
                                     </svg>
                                 </a-tag>
                             </template>
                             <template slot="info" slot-scope="text, dbInbound">
-                                <a-popover placement="bottomRight" :overlay-class-name="themeSwitcher.currentTheme"
+                                <a-popover :overlay-class-name="themeSwitcher.currentTheme" placement="bottomRight"
                                            trigger="click">
                                     <template slot="content">
                                         <table cellpadding="2">
                                             <tr>
+                                                <td>ID</td>
+                                                <td><a-tag color="blue">[[ dbInbound.id ]]</a-tag></td>
+                                            </tr>
+                                            <tr>
                                                 <td>{{ i18n "pages.inbounds.protocol" }}</td>
                                                 <td>
-                                                    <a-tag style="margin:0;" color="purple">[[ dbInbound.protocol ]]
-                                                    </a-tag>
+                                                    <a-tag color="purple" style="margin:0;">[[ dbInbound.protocol ]]</a-tag>
                                                     <template
                                                             v-if="dbInbound.isVMess || dbInbound.isVLess || dbInbound.isTrojan || dbInbound.isSS">
-                                                        <a-tag style="margin:0;" color="blue">[[
-                                                            dbInbound.toInbound().stream.network ]]
-                                                        </a-tag>
-                                                        <a-tag style="margin:0;"
-                                                               v-if="dbInbound.toInbound().stream.isTls" color="green">
+                                                        <a-tag color="blue" style="margin:0;">[[ dbInbound.toInbound().stream.network ]]</a-tag>
+                                                        <a-tag color="green"
+                                                               style="margin:0;" v-if="dbInbound.toInbound().stream.isTls">
                                                             tls
                                                         </a-tag>
-                                                        <a-tag style="margin:0;"
-                                                               v-if="dbInbound.toInbound().stream.isReality"
-                                                               color="green">reality
-                                                        </a-tag>
+                                                        <a-tag color="green"
+                                                               style="margin:0;"
+                                                               v-if="dbInbound.toInbound().stream.isReality">reality</a-tag>
                                                     </template>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>{{ i18n "pages.nodes.node" }}</td>
+                                                <td>
+                                                    <a-tag v-if="dbInbound.nodeId > 0" color="cyan" style="margin:0;">[[ getNodeLabel(dbInbound.nodeId) ]]</a-tag>
+                                                    <a-tag v-else style="margin:0;">{{ i18n "pages.nodes.localShort" }}</a-tag>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -542,56 +513,14 @@
                                                     <a-tag>[[ dbInbound.port ]]</a-tag>
                                                 </td>
                                             </tr>
-                                            <tr v-if="clientCount[dbInbound.id]">
+                                            <tr v-if="dbInbound.isMultiUser()">
                                                 <td>{{ i18n "clients" }}</td>
                                                 <td>
-                                                    <a-tag style="margin:0;" color="blue">[[
-                                                        clientCount[dbInbound.id].clients ]]
-                                                    </a-tag>
-                                                    <a-popover title='{{ i18n "disabled" }}'
-                                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].deactive">
-                                                                [[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;"
-                                                               v-if="clientCount[dbInbound.id].deactive.length">[[
-                                                            clientCount[dbInbound.id].deactive.length ]]
+                                                    <span @click.stop="goToClients(dbInbound.id)" style="cursor: pointer; display: inline-block;">
+                                                        <a-tag color="blue" style="margin:0; cursor:pointer;" @click.native.stop="goToClients(dbInbound.id)" @click.stop="goToClients(dbInbound.id)">
+                                                            <a-icon type="team"></a-icon> [[ getInboundClientCount(dbInbound.id) ]] {{ i18n "clients" }}
                                                         </a-tag>
-                                                    </a-popover>
-                                                    <a-popover title='{{ i18n "depleted" }}'
-                                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].depleted">
-                                                                [[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" color="red"
-                                                               v-if="clientCount[dbInbound.id].depleted.length">[[
-                                                            clientCount[dbInbound.id].depleted.length ]]
-                                                        </a-tag>
-                                                    </a-popover>
-                                                    <a-popover title='{{ i18n "depletingSoon" }}'
-                                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].expiring">
-                                                                [[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" color="orange"
-                                                               v-if="clientCount[dbInbound.id].expiring.length">[[
-                                                            clientCount[dbInbound.id].expiring.length ]]
-                                                        </a-tag>
-                                                    </a-popover>
-                                                    <a-popover title='{{ i18n "online" }}'
-                                                               :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].online">
-                                                                [[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" color="green"
-                                                               v-if="clientCount[dbInbound.id].online.length">[[
-                                                            clientCount[dbInbound.id].online.length ]]
-                                                        </a-tag>
-                                                    </a-popover>
+                                                    </span>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -606,9 +535,7 @@
                                                                 </tr>
                                                                 <tr v-if="dbInbound.total > 0 &&  dbInbound.up + dbInbound.down < dbInbound.total">
                                                                     <td>{{ i18n "remained" }}</td>
-                                                                    <td>[[ sizeFormat(dbInbound.total - dbInbound.up -
-                                                                        dbInbound.down) ]]
-                                                                    </td>
+                                                                    <td>[[ sizeFormat(dbInbound.total - dbInbound.up - dbInbound.down) ]]</td>
                                                                 </tr>
                                                             </table>
                                                         </template>
@@ -618,8 +545,8 @@
                                                                 [[ sizeFormat(dbInbound.total) ]]
                                                             </template>
                                                             <template v-else>
-                                                                <svg height="10px" width="14px" viewBox="0 0 640 512"
-                                                                     fill="currentColor">
+                                                                <svg fill="currentColor" height="10px" viewBox="0 0 640 512"
+                                                                     width="14px">
                                                                     <path d="M484.4 96C407 96 349.2 164.1 320 208.5C290.8 164.1 233 96 155.6 96C69.75 96 0 167.8 0 256s69.75 160 155.6 160C233.1 416 290.8 347.9 320 303.5C349.2 347.9 407 416 484.4 416C570.3 416 640 344.2 640 256S570.3 96 484.4 96zM155.6 368C96.25 368 48 317.8 48 256s48.25-112 107.6-112c67.75 0 120.5 82.25 137.1 112C276 285.8 223.4 368 155.6 368zM484.4 368c-67.75 0-120.5-82.25-137.1-112C364 226.2 416.6 144 484.4 144C543.8 144 592 194.2 592 256S543.8 368 484.4 368z"
                                                                           fill="currentColor"></path>
                                                                 </svg>
@@ -631,21 +558,20 @@
                                             <tr>
                                                 <td>{{ i18n "pages.inbounds.expireDate" }}</td>
                                                 <td>
-                                                    <a-tag style="min-width: 50px; text-align: center;"
-                                                           v-if="dbInbound.expiryTime > 0"
-                                                           :color="dbInbound.isExpiry? 'red': 'blue'">
+                                                    <a-tag :color="dbInbound.isExpiry? 'red': 'blue'"
+                                                           style="min-width: 50px; text-align: center;"
+                                                           v-if="dbInbound.expiryTime > 0">
                                                         <template v-if="app.datepicker === 'gregorian'">
                                                             [[ DateUtil.formatMillis(dbInbound.expiryTime) ]]
                                                         </template>
                                                         <template v-else>
-                                                            [[ DateUtil.convertToJalalian(moment(dbInbound.expiryTime))
-                                                            ]]
+                                                            [[ DateUtil.convertToJalalian(moment(dbInbound.expiryTime)) ]]
                                                         </template>
                                                     </a-tag>
-                                                    <a-tag v-else style="text-align: center;" color="purple"
-                                                           class="infinite-tag">
-                                                        <svg height="10px" width="14px" viewBox="0 0 640 512"
-                                                             fill="currentColor">
+                                                    <a-tag class="infinite-tag" color="purple" style="text-align: center;"
+                                                           v-else>
+                                                        <svg fill="currentColor" height="10px" viewBox="0 0 640 512"
+                                                             width="14px">
                                                             <path d="M484.4 96C407 96 349.2 164.1 320 208.5C290.8 164.1 233 96 155.6 96C69.75 96 0 167.8 0 256s69.75 160 155.6 160C233.1 416 290.8 347.9 320 303.5C349.2 347.9 407 416 484.4 416C570.3 416 640 344.2 640 256S570.3 96 484.4 96zM155.6 368C96.25 368 48 317.8 48 256s48.25-112 107.6-112c67.75 0 120.5 82.25 137.1 112C276 285.8 223.4 368 155.6 368zM484.4 368c-67.75 0-120.5-82.25-137.1-112C364 226.2 416.6 144 484.4 144C543.8 144 592 194.2 592 256S543.8 368 484.4 368z"
                                                                   fill="currentColor"></path>
                                                         </svg>
@@ -655,24 +581,15 @@
                                         </table>
                                     </template>
                                     <a-badge>
-                                        <a-icon v-if="!dbInbound.enable" slot="count" type="pause-circle"
-                                                :style="'color: ' + themeSwitcher.isDarkTheme ? '#2c3950' : '#bcbcbc'"></a-icon>
-                                        <a-button shape="round" size="small" style="font-size: 14px; padding: 0 10px;">
+                                        <a-icon style="color: var(--ui-text-muted)" slot="count" type="pause-circle"
+                                                v-if="!dbInbound.enable"></a-icon>
+                                        <a-button shape="square" size="small" style="font-size: 14px; padding: 0 10px;">
                                             <a-icon type="info"></a-icon>
                                         </a-button>
                                     </a-badge>
                                 </a-popover>
                             </template>
-                            <template slot="expandedRowRender" slot-scope="record">
-                                <a-table
-                                        :row-key="client => client.id"
-                                        :columns="isMobile ? innerMobileColumns : innerColumns"
-                                        :data-source="getInboundClients(record)"
-                                        :pagination=pagination(getInboundClients(record))
-                                        :style="isMobile ? 'margin: -10px 2px -11px;' : 'margin: -10px 22px -11px;'">
-                                    {{template "client_table"}}
-                                </a-table>
-                            </template>
+
                         </a-table>
                     </a-card>
                 </transition>
@@ -680,15 +597,15 @@
         </a-layout-content>
     </a-layout>
 </a-layout>
-{{template "js" .}}
+{{ template "js" . }}
 <script src="{{ .base_path }}assets/base64/base64.min.js"></script>
 <script src="{{ .base_path }}assets/qrcode/qrious2.min.js?{{ .cur_ver }}"></script>
 <script src="{{ .base_path }}assets/clipboard/clipboard.min.js?{{ .cur_ver }}"></script>
 <script src="{{ .base_path }}assets/uri/URI.min.js?{{ .cur_ver }}"></script>
 <script src="{{ .base_path }}assets/js/model/inbound.js?{{ .cur_ver }}"></script>
 <script src="{{ .base_path }}assets/js/model/dbinbound.js?{{ .cur_ver }}"></script>
-{{template "component/themeSwitcher" .}}
-{{template "component/persianDatepicker" .}}
+{{ template "component/themeSwitcher" . }}
+{{ template "component/persianDatepicker" . }}
 <script>
     const columns = [{
         title: "ID",
@@ -711,6 +628,11 @@
         align: 'center',
         width: 60,
         dataIndex: "remark",
+    }, {
+        title: '{{ i18n "pages.nodes.node" }}',
+        align: 'center',
+        width: 55,
+        scopedSlots: {customRender: 'node'},
     }, {
         title: '{{ i18n "pages.inbounds.port" }}',
         align: 'center',
@@ -740,24 +662,22 @@
 
     const mobileColumns = [{
         title: "ID",
-        align: 'right',
+        align: 'center',
         dataIndex: "id",
-        width: 10,
-        responsive: ["s"],
+        width: 32,
     }, {
         title: '{{ i18n "pages.inbounds.operate" }}',
         align: 'center',
-        width: 25,
+        width: 60,
         scopedSlots: {customRender: 'action'},
     }, {
         title: '{{ i18n "pages.inbounds.remark" }}',
         align: 'left',
-        width: 70,
         dataIndex: "remark",
     }, {
         title: '{{ i18n "pages.inbounds.info" }}',
         align: 'center',
-        width: 10,
+        width: 42,
         scopedSlots: {customRender: 'info'},
     }];
 
@@ -783,12 +703,12 @@
     const innerMobileColumns = [
         {
             title: '{{ i18n "pages.inbounds.operate" }}',
-            width: 10,
+            width: 40,
             align: 'center',
             scopedSlots: {customRender: 'actionMenu'}
         },
-        {title: '{{ i18n "pages.inbounds.client" }}', width: 90, align: 'left', scopedSlots: {customRender: 'client'}},
-        {title: '{{ i18n "pages.inbounds.info" }}', width: 10, align: 'center', scopedSlots: {customRender: 'info'}},
+        {title: '{{ i18n "pages.inbounds.client" }}', align: 'left', scopedSlots: {customRender: 'client'}},
+        {title: '{{ i18n "pages.inbounds.info" }}', width: 40, align: 'center', scopedSlots: {customRender: 'info'}},
     ];
 
     const app = new Vue({
@@ -801,6 +721,9 @@
             spinning: false,
             inbounds: [],
             dbInbounds: [],
+            nodes: [],
+            nodeMap: {},
+            nodeFilter: -1,
             searchKey: '',
             enableFilter: false,
             filterBy: '',
@@ -810,10 +733,12 @@
             defaultCert: '',
             defaultKey: '',
             clientCount: [],
+            inboundLinkCounts: {},
             onlineClients: [],
             isRefreshEnabled: localStorage.getItem("isRefreshEnabled") === "true" ? true : false,
             refreshing: false,
-            refreshInterval: Number(localStorage.getItem("refreshInterval")) || 5000,
+            refreshInterval: Math.max(5000, Number(localStorage.getItem("refreshInterval")) || 15000),
+            _dataRefreshLoopRunning: false,
             subSettings: {
                 enable: false,
                 subTitle: '',
@@ -827,14 +752,19 @@
             ipLimitEnable: false,
             pageSize: 50,
             isMobile: window.innerWidth <= 768,
-            clientSortBy: 'default',
+            currentUser: {
+                id: {{ if .user }}{{ .user.Id }}{{ else }}0{{ end }},
+                username: '{{ if .user }}{{ .user.Username }}{{ end }}',
+                role: '{{ if .user }}{{ .user.Role }}{{ else }}viewer{{ end }}',
+                permissions: '{{ if .user }}{{ .user.Permissions }}{{ else }}[]{{ end }}',
+                allowedInbounds: '{{ if .user }}{{ .user.AllowedInbounds }}{{ else }}[]{{ end }}',
+                canResetTraffic: {{ if .user }}{{ if .user.CanResetTraffic }}true{{ else }}false{{ end }}{{ else }}false{{ end }},
+                canViewLinks: {{ if .user }}{{ if .user.CanViewConfigLinks }}true{{ else }}false{{ end }}{{ else }}false{{ end }},
+                isAdmin: {{ if .user }}{{ if .user.IsAdmin }}true{{ else }}false{{ end }}{{ else }}false{{ end }},
+                isViewer: {{ if .user }}{{ if eq .user.Role "viewer" }}true{{ else }}false{{ end }}{{ else }}true{{ end }},
+            },
         },
         methods: {
-            sortClients(key) {
-                this.clientSortBy = key;
-                localStorage.setItem('clientSortBy', this.clientSortBy);
-                this.$forceUpdate();
-            },
             loading(spinning = true) {
                 this.spinning = spinning;
             },
@@ -846,11 +776,54 @@
                     return;
                 }
 
-                await this.getOnlineUsers();
+                await Promise.all([this.getOnlineUsers(), this.getInboundLinkCounts(), this.getNodeSummaries()]);
                 this.setInbounds(msg.obj);
                 setTimeout(() => {
                     this.refreshing = false;
                 }, 500);
+            },
+            async getNodeSummaries() {
+                try {
+                    const msg = await HttpUtil.get('/panel/api/nodes/summaries');
+                    if (msg.success && Array.isArray(msg.obj)) {
+                        this.nodes = msg.obj;
+                        const map = {};
+                        msg.obj.forEach(n => { map[n.id] = n; });
+                        this.nodeMap = map;
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            },
+            getNodeLabel(nodeId) {
+                if (!nodeId || nodeId <= 0) {
+                    return '{{ i18n "pages.nodes.localShort" }}';
+                }
+                const n = this.nodeMap[nodeId];
+                return n ? n.name : ('Node #' + nodeId);
+            },
+            async getInboundLinkCounts() {
+                try {
+                    const msg = await HttpUtil.get('/panel/api/clients/inboundLinkCounts');
+                    if (msg.success && msg.obj) {
+                        this.inboundLinkCounts = msg.obj;
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            },
+            getInboundClientCount(inboundId) {
+                if (this.inboundLinkCounts && this.inboundLinkCounts[inboundId] !== undefined) {
+                    return this.inboundLinkCounts[inboundId];
+                }
+                if (this.clientCount && this.clientCount[inboundId]) {
+                    return this.clientCount[inboundId].clients;
+                }
+                return 0;
+            },
+            goToClients(inboundId) {
+                const target = basePath + 'panel/clients' + (inboundId ? '?inboundId=' + inboundId : '');
+                window.location.href = target;
             },
             async getOnlineUsers() {
                 const msg = await HttpUtil.post('/panel/api/inbounds/onlines');
@@ -861,25 +834,27 @@
             },
             async getDefaultSettings() {
                 const msg = await HttpUtil.post('/panel/setting/defaultSettings');
-                if (!msg.success) {
+                if (!msg.success || !msg.obj) {
                     return;
                 }
-                with (msg.obj) {
-                    this.expireDiff = expireDiff * 86400000;
-                    this.trafficDiff = trafficDiff * 1073741824;
-                    this.defaultCert = defaultCert;
-                    this.defaultKey = defaultKey;
-                    this.tgBotEnable = tgBotEnable;
-                    this.subSettings = {
-                        enable: subEnable,
-                        subTitle: subTitle,
-                        subURI: subURI,
-                        subJsonURI: subJsonURI
-                    };
-                    this.pageSize = pageSize;
-                    this.remarkModel = remarkModel;
-                    this.datepicker = datepicker;
-                    this.ipLimitEnable = ipLimitEnable;
+                const obj = msg.obj;
+                this.expireDiff = (obj.expireDiff || 0) * 86400000;
+                this.trafficDiff = (obj.trafficDiff || 0) * 1073741824;
+                this.defaultCert = obj.defaultCert || '';
+                this.defaultKey = obj.defaultKey || '';
+                this.tgBotEnable = !!obj.tgBotEnable;
+                this.subSettings = {
+                    enable: !!obj.subEnable,
+                    subTitle: obj.subTitle || '',
+                    subURI: obj.subURI || '',
+                    subJsonURI: obj.subJsonURI || '',
+                };
+                this.pageSize = obj.pageSize || 50;
+                this.remarkModel = obj.remarkModel || '-ieo';
+                this.datepicker = obj.datepicker || 'gregorian';
+                this.ipLimitEnable = !!obj.ipLimitEnable;
+                if (obj.showInsecureWarning && window.location.protocol !== "https:") {
+                    this.showAlert = true;
                 }
             },
             setInbounds(dbInbounds) {
@@ -887,45 +862,63 @@
                 this.dbInbounds.splice(0);
                 this.clientCount.splice(0);
                 for (const inbound of dbInbounds) {
+                    const n = inbound.nodeId > 0 ? this.nodeMap[inbound.nodeId] : null;
+                    inbound.nodeAddress = n ? (n.address || '') : '';
+                    inbound.nodeName = n ? (n.name || '') : '';
                     const dbInbound = new DBInbound(inbound);
-                    to_inbound = dbInbound.toInbound()
+                    const to_inbound = dbInbound.toInbound();
                     this.inbounds.push(to_inbound);
                     this.dbInbounds.push(dbInbound);
-                    if ([Protocols.VMESS, Protocols.VLESS, Protocols.TROJAN, Protocols.SHADOWSOCKS].includes(inbound.protocol)) {
+                    if ([Protocols.VMESS, Protocols.VLESS, Protocols.TROJAN, Protocols.SHADOWSOCKS, Protocols.HYSTERIA, Protocols.WIREGUARD, Protocols.MASQUE, Protocols.MTPROTO, Protocols.AMNEZIAWG].includes(inbound.protocol)) {
                         if (dbInbound.isSS && (!to_inbound.isSSMultiUser)) {
                             continue;
                         }
                         this.clientCount[inbound.id] = this.getClientCounts(inbound, to_inbound);
                     }
                 }
-                if (this.enableFilter) {
-                    this.filterInbounds();
-                } else {
-                    this.searchInbounds(this.searchKey);
-                }
+                this.applyFilters();
             },
             getClientCounts(dbInbound, inbound) {
                 let clientCount = 0, active = [], deactive = [], depleted = [], expiring = [], online = [];
-                clients = inbound.clients;
-                clientStats = dbInbound.clientStats
-                now = new Date().getTime()
+                const clients = inbound.clients;
+                const clientStats = dbInbound.clientStats || [];
+                const now = new Date().getTime();
                 if (clients) {
                     clientCount = clients.length;
+                    const statsMap = new Map();
+                    clientStats.forEach(s => {
+                        if (s && s.email) {
+                            statsMap.set(s.email, s);
+                        }
+                    });
+
                     if (dbInbound.enable) {
                         clients.forEach(client => {
-                            if (client.enable) {
-                                active.push(client.email);
-                                if (this.isClientOnline(client.email)) online.push(client.email);
-                            } else {
-                                deactive.push(client.email);
-                            }
-                        });
-                        clientStats.forEach(client => {
                             if (!client.enable) {
+                                deactive.push(client.email);
+                                return;
+                            }
+
+                            const stats = statsMap.get(client.email);
+                            const expTime = (client.expiryTime && client.expiryTime !== 0) ? client.expiryTime : (stats && stats.expiryTime ? stats.expiryTime : 0);
+                            const totalTraffic = (stats && stats.total > 0) ? stats.total : (client.totalGB > 0 ? client.totalGB : 0);
+                            const usedTraffic = stats ? (stats.up + stats.down) : 0;
+
+                            const isExpired = expTime > 0 && expTime <= now;
+                            const isTrafficExhausted = totalTraffic > 0 && usedTraffic >= totalTraffic;
+                            const isStatsDisabled = stats ? !stats.enable : false;
+
+                            if (isExpired || isTrafficExhausted || isStatsDisabled) {
                                 depleted.push(client.email);
                             } else {
-                                if ((client.expiryTime > 0 && (client.expiryTime - now < this.expireDiff)) ||
-                                    (client.total > 0 && (client.total - (client.up + client.down) < this.trafficDiff))) expiring.push(client.email);
+                                active.push(client.email);
+                                if (this.isClientOnline(client.email)) online.push(client.email);
+
+                                const isExpiringTime = expTime > 0 && (expTime - now < this.expireDiff);
+                                const isExpiringTraffic = totalTraffic > 0 && (totalTraffic - usedTraffic < this.trafficDiff);
+                                if (isExpiringTime || isExpiringTraffic) {
+                                    expiring.push(client.email);
+                                }
                             }
                         });
                     } else {
@@ -944,12 +937,25 @@
                 };
             },
 
+            applyFilters() {
+                if (this.enableFilter) {
+                    this.filterInbounds();
+                } else {
+                    this.searchInbounds(this.searchKey);
+                }
+            },
+            matchesNodeFilter(inbound) {
+                return this.nodeFilter === -1 || Number(inbound.nodeId || 0) === Number(this.nodeFilter);
+            },
             searchInbounds(key) {
                 if (ObjectUtil.isEmpty(key)) {
-                    this.searchedInbounds = this.dbInbounds.slice();
+                    this.searchedInbounds = this.dbInbounds.filter(inbound => this.matchesNodeFilter(inbound));
                 } else {
                     this.searchedInbounds.splice(0, this.searchedInbounds.length);
                     this.dbInbounds.forEach(inbound => {
+                        if (!this.matchesNodeFilter(inbound)) {
+                            return;
+                        }
                         if (ObjectUtil.deepSearch(inbound, key)) {
                             const newInbound = new DBInbound(inbound);
                             const inboundSettings = JSON.parse(inbound.settings);
@@ -969,10 +975,13 @@
             },
             filterInbounds() {
                 if (ObjectUtil.isEmpty(this.filterBy)) {
-                    this.searchedInbounds = this.dbInbounds.slice();
+                    this.searchedInbounds = this.dbInbounds.filter(inbound => this.matchesNodeFilter(inbound));
                 } else {
                     this.searchedInbounds.splice(0, this.searchedInbounds.length);
                     this.dbInbounds.forEach(inbound => {
+                        if (!this.matchesNodeFilter(inbound)) {
+                            return;
+                        }
                         const newInbound = new DBInbound(inbound);
                         const inboundSettings = JSON.parse(inbound.settings);
                         if (this.clientCount[inbound.id] && this.clientCount[inbound.id].hasOwnProperty(this.filterBy)) {
@@ -998,7 +1007,7 @@
                     this.searchKey = '';
                 } else {
                     this.filterBy = '';
-                    this.searchedInbounds = this.dbInbounds.slice();
+                    this.searchedInbounds = this.dbInbounds.filter(inbound => this.matchesNodeFilter(inbound));
                 }
             },
             generalActions(action) {
@@ -1025,6 +1034,12 @@
             },
             clickAction(action, dbInbound) {
                 switch (action.key) {
+                    case "moveUp":
+                        this.moveUp(dbInbound.id);
+                        break;
+                    case "moveDown":
+                        this.moveDown(dbInbound.id);
+                        break;
                     case "qrcode":
                         this.showQrcode(dbInbound.id);
                         break;
@@ -1033,6 +1048,9 @@
                         break;
                     case "edit":
                         this.openEditInbound(dbInbound.id);
+                        break;
+                    case "viewClients":
+                        this.goToClients(dbInbound.id);
                         break;
                     case "addClient":
                         this.openAddClient(dbInbound.id)
@@ -1067,10 +1085,14 @@
                 }
             },
             openCloneInbound(dbInbound) {
+                if (!this.userCaps.canCreateInbounds) {
+                    this.$message.error('{{ i18n "pages.forbidden.inboundDenied" }}');
+                    return;
+                }
                 this.$confirm({
-                    title: '{{ i18n "pages.inbounds.cloneInbound"}} "' + dbInbound.remark + '"',
-                    content: '{{ i18n "pages.inbounds.cloneInboundContent"}}',
-                    okText: '{{ i18n "pages.inbounds.cloneInboundOk"}}',
+                    title: '{{ i18n "pages.inbounds.cloneInbound" }} "' + dbInbound.remark + '"',
+                    content: '{{ i18n "pages.inbounds.cloneInboundContent" }}',
+                    okText: '{{ i18n "pages.inbounds.cloneInboundOk" }}',
                     class: themeSwitcher.currentTheme,
                     cancelText: '{{ i18n "cancel" }}',
                     onOk: () => {
@@ -1083,6 +1105,7 @@
             },
             async cloneInbound(baseInbound, dbInbound) {
                 const data = {
+                    nodeId: dbInbound.nodeId || 0,
                     up: dbInbound.up,
                     down: dbInbound.down,
                     total: dbInbound.total,
@@ -1100,9 +1123,13 @@
                 await this.submit('/panel/api/inbounds/add', data, inModal);
             },
             openAddInbound() {
+                if (!this.userCaps.canCreateInbounds) {
+                    this.$message.error('{{ i18n "pages.forbidden.inboundDenied" }}');
+                    return;
+                }
                 inModal.show({
-                    title: '{{ i18n "pages.inbounds.addInbound"}}',
-                    okText: '{{ i18n "pages.inbounds.create"}}',
+                    title: '{{ i18n "pages.inbounds.addInbound" }}',
+                    okText: '{{ i18n "pages.inbounds.create" }}',
                     cancelText: '{{ i18n "close" }}',
                     confirm: async (inbound, dbInbound) => {
                         await this.addInbound(inbound, dbInbound, inModal);
@@ -1111,11 +1138,15 @@
                 });
             },
             openEditInbound(dbInboundId) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                if (!this.userCaps.canEditInbounds) {
+                    this.$message.error('{{ i18n "pages.forbidden.inboundDenied" }}');
+                    return;
+                }
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
                 const inbound = dbInbound.toInbound();
                 inModal.show({
-                    title: '{{ i18n "pages.inbounds.modifyInbound"}}',
-                    okText: '{{ i18n "pages.inbounds.update"}}',
+                    title: '{{ i18n "pages.inbounds.modifyInbound" }}',
+                    okText: '{{ i18n "pages.inbounds.update" }}',
                     cancelText: '{{ i18n "close" }}',
                     inbound: inbound,
                     dbInbound: dbInbound,
@@ -1127,6 +1158,7 @@
             },
             async addInbound(inbound, dbInbound) {
                 const data = {
+                    nodeId: dbInbound.nodeId || 0,
                     up: dbInbound.up,
                     down: dbInbound.down,
                     total: dbInbound.total,
@@ -1139,10 +1171,10 @@
                     protocol: inbound.protocol,
                     settings: inbound.settings.toString(),
                 };
-                if (inbound.canEnableStream()) {
+                if (inbound.canEnableStream() || inbound.stream?.sockopt || (inbound.canEnableExternalProxy() && inbound.stream?.externalProxy?.length > 0)) {
                     data.streamSettings = inbound.stream.toString();
-                } else if (inbound.stream?.sockopt) {
-                    data.streamSettings = JSON.stringify({sockopt: inbound.stream.sockopt.toJson()}, null, 2);
+                } else {
+                    data.streamSettings = '';
                 }
                 data.sniffing = inbound.sniffing.toString();
 
@@ -1150,6 +1182,7 @@
             },
             async updateInbound(inbound, dbInbound) {
                 const data = {
+                    nodeId: dbInbound.nodeId || 0,
                     up: dbInbound.up,
                     down: dbInbound.down,
                     total: dbInbound.total,
@@ -1162,20 +1195,27 @@
                     protocol: inbound.protocol,
                     settings: inbound.settings.toString(),
                 };
-                if (inbound.canEnableStream()) {
+                if (inbound.canEnableStream() || inbound.stream?.sockopt || (inbound.canEnableExternalProxy() && inbound.stream?.externalProxy?.length > 0)) {
                     data.streamSettings = inbound.stream.toString();
-                } else if (inbound.stream?.sockopt) {
-                    data.streamSettings = JSON.stringify({sockopt: inbound.stream.sockopt.toJson()}, null, 2);
+                } else {
+                    data.streamSettings = '';
                 }
                 data.sniffing = inbound.sniffing.toString();
 
                 await this.submit(`/panel/api/inbounds/update/${dbInbound.id}`, data, inModal);
             },
             openAddClient(dbInboundId) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                if (this.currentUser.isViewer) {
+                    this.$message.error('{{ i18n "pages.forbidden.clientDenied" }}');
+                    return;
+                }
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                if (!dbInbound || !dbInbound.isMultiUser()) {
+                    return;
+                }
                 clientModal.show({
-                    title: '{{ i18n "pages.client.add"}}',
-                    okText: '{{ i18n "pages.client.submitAdd"}}',
+                    title: '{{ i18n "pages.client.add" }}',
+                    okText: '{{ i18n "pages.client.submitAdd" }}',
                     dbInbound: dbInbound,
                     confirm: async (clients, dbInboundId) => {
                         await this.addClient(clients, dbInboundId, clientModal);
@@ -1184,10 +1224,17 @@
                 });
             },
             openAddBulkClient(dbInboundId) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                if (this.currentUser.isViewer) {
+                    this.$message.error('{{ i18n "pages.forbidden.clientDenied" }}');
+                    return;
+                }
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                if (!dbInbound || !dbInbound.isMultiUser()) {
+                    return;
+                }
                 clientsBulkModal.show({
-                    title: '{{ i18n "pages.client.bulk"}} ' + dbInbound.remark,
-                    okText: '{{ i18n "pages.client.bulk"}}',
+                    title: '{{ i18n "pages.client.bulk" }} ' + dbInbound.remark,
+                    okText: '{{ i18n "pages.client.bulk" }}',
                     dbInbound: dbInbound,
                     confirm: async (clients, dbInboundId) => {
                         await this.addClient(clients, dbInboundId, clientsBulkModal);
@@ -1195,9 +1242,13 @@
                 });
             },
             openEditClient(dbInboundId, client) {
+                if (!this.userCaps.canEditClients) {
+                    this.$message.error('{{ i18n "pages.forbidden.clientDenied" }}');
+                    return;
+                }
                 clientModal.show({
-                    title: '{{ i18n "pages.client.edit"}}',
-                    okText: '{{ i18n "pages.client.submitEdit"}}',
+                    title: '{{ i18n "pages.client.edit" }}',
+                    okText: '{{ i18n "pages.client.submitEdit" }}',
                     dbInbound: this.dbInbounds.find(row => row.id === dbInboundId),
                     client: client,
                     confirm: async (client, dbInboundId, clientId) => {
@@ -1208,7 +1259,20 @@
                     isEdit: true
                 });
             },
-
+            findIndexOfClient(protocol, clients, client) {
+                if (!clients || !Array.isArray(clients) || !client) {
+                    return -1;
+                }
+                switch (protocol) {
+                    case Protocols.TROJAN:
+                    case Protocols.SHADOWSOCKS:
+                    case Protocols.MASQUE:
+                        return clients.findIndex(item => item && (item.password === client.password || item.pass === client.pass) && item.email === client.email);
+                    case Protocols.HYSTERIA:
+                        return clients.findIndex(item => item && (item.auth === client.auth || !item.auth) && item.email === client.email);
+                    default: return clients.findIndex(item => item && item.id === client.id && item.email === client.email);
+                }
+            },
             async addClient(clients, dbInboundId, modal) {
                 const data = {
                     id: dbInboundId,
@@ -1224,13 +1288,13 @@
                 await this.submit(`/panel/api/inbounds/updateClient/${clientId}`, data, clientModal);
             },
             resetTraffic(dbInboundId) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
                 this.$confirm({
-                    title: '{{ i18n "pages.inbounds.resetTraffic"}}' + ' #' + dbInboundId,
-                    content: '{{ i18n "pages.inbounds.resetTrafficContent"}}',
+                    title: '{{ i18n "pages.inbounds.resetTraffic" }}' + ' #' + dbInboundId,
+                    content: '{{ i18n "pages.inbounds.resetTrafficContent" }}',
                     class: themeSwitcher.currentTheme,
-                    okText: '{{ i18n "reset"}}',
-                    cancelText: '{{ i18n "cancel"}}',
+                    okText: '{{ i18n "reset" }}',
+                    cancelText: '{{ i18n "cancel" }}',
                     onOk: () => {
                         const inbound = dbInbound.toInbound();
                         dbInbound.up = 0;
@@ -1240,25 +1304,33 @@
                 });
             },
             delInbound(dbInboundId) {
+                if (!this.userCaps.canDeleteInbounds) {
+                    this.$message.error('{{ i18n "pages.forbidden.deleteDenied" }}');
+                    return;
+                }
                 this.$confirm({
-                    title: '{{ i18n "pages.inbounds.deleteInbound"}}' + ' #' + dbInboundId,
-                    content: '{{ i18n "pages.inbounds.deleteInboundContent"}}',
+                    title: '{{ i18n "pages.inbounds.deleteInbound" }}' + ' #' + dbInboundId,
+                    content: '{{ i18n "pages.inbounds.deleteInboundContent" }}',
                     class: themeSwitcher.currentTheme,
-                    okText: '{{ i18n "delete"}}',
-                    cancelText: '{{ i18n "cancel"}}',
+                    okText: '{{ i18n "delete" }}',
+                    cancelText: '{{ i18n "cancel" }}',
                     onOk: () => this.submit('/panel/api/inbounds/del/' + dbInboundId),
                 });
             },
             delClient(dbInboundId, client, confirmation = true) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
-                clientId = this.getClientId(dbInbound.protocol, client);
+                if (!this.userCaps.canDeleteClients) {
+                    this.$message.error('{{ i18n "pages.forbidden.deleteDenied" }}');
+                    return;
+                }
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const clientId = this.getClientId(dbInbound.protocol, client);
                 if (confirmation) {
                     this.$confirm({
-                        title: '{{ i18n "pages.inbounds.deleteClient"}}' + ' ' + client.email,
-                        content: '{{ i18n "pages.inbounds.deleteClientContent"}}',
+                        title: '{{ i18n "pages.inbounds.deleteClient" }}' + ' ' + client.email,
+                        content: '{{ i18n "pages.inbounds.deleteClientContent" }}',
                         class: themeSwitcher.currentTheme,
-                        okText: '{{ i18n "delete"}}',
-                        cancelText: '{{ i18n "cancel"}}',
+                        okText: '{{ i18n "delete" }}',
+                        cancelText: '{{ i18n "cancel" }}',
                         onOk: () => this.submit(`/panel/api/inbounds/${dbInboundId}/delClient/${clientId}`),
                     });
                 } else {
@@ -1300,23 +1372,28 @@
                     case Protocols.TROJAN:
                         return client.password;
                     case Protocols.SHADOWSOCKS:
-                        return client.email;
+                    case Protocols.WIREGUARD:
+                    case Protocols.AMNEZIAWG:
+                        return client.email || client.publicKey || client.id;
+                    case Protocols.HYSTERIA: return client.auth;
+                    case Protocols.MASQUE: return client.password || client.pass || client.id || client.email;
+                    case Protocols.MTPROTO: return client.secret || client.email;
                     default:
                         return client.id;
                 }
             },
             checkFallback(dbInbound) {
-                newDbInbound = new DBInbound(dbInbound);
+                let newDbInbound = new DBInbound(dbInbound);
                 if (dbInbound.listen.startsWith("@")) {
-                    rootInbound = this.inbounds.find((i) =>
+                    const rootInbound = this.inbounds.find((i) =>
                         i.isTcp &&
                         ['trojan', 'vless'].includes(i.protocol) &&
-                        i.settings.fallbacks.find(f => f.dest === dbInbound.listen)
+                        i.settings.fallbacks && i.settings.fallbacks.find(f => f.dest === dbInbound.listen)
                     );
                     if (rootInbound) {
                         newDbInbound.listen = rootInbound.listen;
                         newDbInbound.port = rootInbound.port;
-                        newInbound = newDbInbound.toInbound();
+                        const newInbound = newDbInbound.toInbound();
                         newInbound.stream.security = rootInbound.stream.security;
                         newInbound.stream.tls = rootInbound.stream.tls;
                         newInbound.stream.externalProxy = rootInbound.stream.externalProxy;
@@ -1326,25 +1403,39 @@
                 return newDbInbound;
             },
             showQrcode(dbInboundId, client) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
-                newDbInbound = this.checkFallback(dbInbound);
-                qrModal.show('{{ i18n "qrCode"}}', newDbInbound, client);
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const newDbInbound = this.checkFallback(dbInbound);
+                qrModal.show('{{ i18n "qrCode" }}', newDbInbound, client);
             },
             showInfo(dbInboundId, client) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
-                newDbInbound = this.checkFallback(dbInbound);
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const newDbInbound = this.checkFallback(dbInbound);
                 infoModal.show(newDbInbound, client);
             },
             switchEnable(dbInboundId, state) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
                 dbInbound.enable = state;
                 this.submit(`/panel/api/inbounds/update/${dbInbound.id}`, dbInbound);
             },
-            async switchEnableClient(dbInboundId, client) {
-                this.loading()
-                const clientId = this.getClientId(this.dbInbounds.find(row => row.id === dbInboundId).protocol, client);
-                await this.updateClient(client, dbInboundId, clientId);
-                this.loading(false);
+            async switchEnableClient(dbInboundId, client, state) {
+                this.loading();
+                try {
+                    const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                    if (!dbInbound) return;
+
+                    const inbound = dbInbound.toInbound();
+                    const clients = inbound && inbound.clients ? inbound.clients : null;
+                    if (!clients || !Array.isArray(clients)) return;
+
+                    const index = this.findIndexOfClient(dbInbound.protocol, clients, client);
+                    if (index < 0 || !clients[index]) return;
+
+                    clients[index].enable = typeof state === 'boolean' ? state : !!client.enable;
+                    const clientId = this.getClientId(dbInbound.protocol, clients[index]);
+                    await this.updateClient(clients[index], dbInboundId, clientId);
+                } finally {
+                    this.loading(false);
+                }
             },
             async submit(url, data, modal) {
                 const msg = await HttpUtil.postWithModal(url, data, modal);
@@ -1353,27 +1444,20 @@
                 }
             },
             getInboundClients(dbInbound) {
-                const clients = dbInbound.toInbound().clients;
-                const sortBy = this.clientSortBy || 'default';
-                if (sortBy === 'alphabet') {
-                    return clients.sort((a, b) => a.email.localeCompare(b.email));
-                } else if (sortBy === 'remainingTime') {
-                    return clients.sort((a, b) => {
-                        const aStat = dbInbound.clientStats.find(s => s.email === a.email) || {expiryTime: 0};
-                        const bStat = dbInbound.clientStats.find(s => s.email === b.email) || {expiryTime: 0};
-                        return bStat.expiryTime - aStat.expiryTime;
-                    });
-                }
-                return clients;
+                return (dbInbound.toInbound().clients || []).slice();
             },
             resetClientTraffic(client, dbInboundId, confirmation = true) {
+                if (this.currentUser.isViewer || !this.currentUser.canResetTraffic) {
+                    this.$message.error('{{ i18n "pages.forbidden.trafficResetDenied" }}');
+                    return;
+                }
                 if (confirmation) {
                     this.$confirm({
-                        title: '{{ i18n "pages.inbounds.resetTraffic"}}' + ' ' + client.email,
-                        content: '{{ i18n "pages.inbounds.resetTrafficContent"}}',
+                        title: '{{ i18n "pages.inbounds.resetTraffic" }}' + ' ' + client.email,
+                        content: '{{ i18n "pages.inbounds.resetTrafficContent" }}',
                         class: themeSwitcher.currentTheme,
-                        okText: '{{ i18n "reset"}}',
-                        cancelText: '{{ i18n "cancel"}}',
+                        okText: '{{ i18n "reset" }}',
+                        cancelText: '{{ i18n "cancel" }}',
                         onOk: () => this.submit('/panel/api/inbounds/' + dbInboundId + '/resetClientTraffic/' + client.email),
                     })
                 } else {
@@ -1382,31 +1466,31 @@
             },
             resetAllTraffic() {
                 this.$confirm({
-                    title: '{{ i18n "pages.inbounds.resetAllTrafficTitle"}}',
-                    content: '{{ i18n "pages.inbounds.resetAllTrafficContent"}}',
+                    title: '{{ i18n "pages.inbounds.resetAllTrafficTitle" }}',
+                    content: '{{ i18n "pages.inbounds.resetAllTrafficContent" }}',
                     class: themeSwitcher.currentTheme,
-                    okText: '{{ i18n "reset"}}',
-                    cancelText: '{{ i18n "cancel"}}',
+                    okText: '{{ i18n "reset" }}',
+                    cancelText: '{{ i18n "cancel" }}',
                     onOk: () => this.submit('/panel/api/inbounds/resetAllTraffics'),
                 });
             },
             resetAllClientTraffics(dbInboundId) {
                 this.$confirm({
-                    title: dbInboundId > 0 ? '{{ i18n "pages.inbounds.resetInboundClientTrafficTitle"}}' : '{{ i18n "pages.inbounds.resetAllClientTrafficTitle"}}',
-                    content: dbInboundId > 0 ? '{{ i18n "pages.inbounds.resetInboundClientTrafficContent"}}' : '{{ i18n "pages.inbounds.resetAllClientTrafficContent"}}',
+                    title: dbInboundId > 0 ? '{{ i18n "pages.inbounds.resetInboundClientTrafficTitle" }}' : '{{ i18n "pages.inbounds.resetAllClientTrafficTitle" }}',
+                    content: dbInboundId > 0 ? '{{ i18n "pages.inbounds.resetInboundClientTrafficContent" }}' : '{{ i18n "pages.inbounds.resetAllClientTrafficContent" }}',
                     class: themeSwitcher.currentTheme,
-                    okText: '{{ i18n "reset"}}',
-                    cancelText: '{{ i18n "cancel"}}',
+                    okText: '{{ i18n "reset" }}',
+                    cancelText: '{{ i18n "cancel" }}',
                     onOk: () => this.submit('/panel/api/inbounds/resetAllClientTraffics/' + dbInboundId),
                 })
             },
             delDepletedClients(dbInboundId) {
                 this.$confirm({
-                    title: '{{ i18n "pages.inbounds.delDepletedClientsTitle"}}',
-                    content: '{{ i18n "pages.inbounds.delDepletedClientsContent"}}',
+                    title: '{{ i18n "pages.inbounds.delDepletedClientsTitle" }}',
+                    content: '{{ i18n "pages.inbounds.delDepletedClientsContent" }}',
                     class: themeSwitcher.currentTheme,
-                    okText: '{{ i18n "delete"}}',
-                    cancelText: '{{ i18n "cancel"}}',
+                    okText: '{{ i18n "delete" }}',
+                    cancelText: '{{ i18n "cancel" }}',
                     onOk: () => this.submit('/panel/api/inbounds/delDepletedClients/' + dbInboundId),
                 })
             },
@@ -1415,83 +1499,95 @@
             },
             getUpStats(dbInbound, email) {
                 if (email.length == 0) return 0;
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
                 return clientStats ? clientStats.up : 0;
             },
             getDownStats(dbInbound, email) {
                 if (email.length == 0) return 0;
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
                 return clientStats ? clientStats.down : 0;
             },
             getSumStats(dbInbound, email) {
                 if (email.length == 0) return 0;
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
                 return clientStats ? clientStats.up + clientStats.down : 0;
             },
             getRemStats(dbInbound, email) {
                 if (email.length == 0) return 0;
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
                 if (!clientStats) return 0;
-                remained = clientStats.total - (clientStats.up + clientStats.down);
+                const remained = clientStats.total - (clientStats.up + clientStats.down);
                 return remained > 0 ? remained : 0;
             },
             clientStatsColor(dbInbound, email) {
                 if (email.length == 0) return clientUsageColor();
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
                 return clientUsageColor(clientStats, app.trafficDiff)
             },
             statsProgress(dbInbound, email) {
                 if (email.length == 0) return 100;
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
                 if (!clientStats) return 0;
                 if (clientStats.total == 0) return 100;
                 return 100 * (clientStats.down + clientStats.up) / clientStats.total;
             },
             expireProgress(expTime, reset) {
-                now = new Date().getTime();
-                remainedSeconds = expTime < 0 ? -expTime / 1000 : (expTime - now) / 1000;
-                resetSeconds = reset * 86400;
+                const now = new Date().getTime();
+                const remainedSeconds = expTime < 0 ? -expTime / 1000 : (expTime - now) / 1000;
+                const resetSeconds = reset * 86400;
                 if (remainedSeconds >= resetSeconds) return 0;
                 return 100 * (1 - (remainedSeconds / resetSeconds));
             },
             remainedDays(expTime) {
                 if (expTime == 0) return null;
                 if (expTime < 0) return formatSecond(expTime / -1000);
-                now = new Date().getTime();
+                const now = new Date().getTime();
                 if (expTime < now) return '{{ i18n "depleted" }}';
                 return formatSecond((expTime - now) / 1000);
             },
             statsExpColor(dbInbound, email) {
-                if (email.length == 0) return '#7a316f';
-                clientStats = dbInbound.clientStats.find(stats => stats.email === email);
-                if (!clientStats) return '#7a316f';
-                statsColor = usageColor(clientStats.down + clientStats.up, this.trafficDiff, clientStats.total);
-                expColor = usageColor(new Date().getTime(), this.expireDiff, clientStats.expiryTime);
+                if (email.length == 0) return 'var(--ui-text-muted)';
+                const clientStats = dbInbound.clientStats.find(stats => stats.email === email);
+                if (!clientStats) return 'var(--ui-text-muted)';
+                const statsColor = usageColor(clientStats.down + clientStats.up, this.trafficDiff, clientStats.total);
+                const expColor = usageColor(new Date().getTime(), this.expireDiff, clientStats.expiryTime);
                 switch (true) {
                     case statsColor == "red" || expColor == "red":
-                        return "#cf3c3c"; // Red
+                        return 'var(--ui-danger)';
                     case statsColor == "orange" || expColor == "orange":
-                        return "#f37b24"; // Orange
+                        return 'var(--ui-warning)';
                     case statsColor == "green" || expColor == "green":
-                        return "#1890ff"; // Green
+                        return 'var(--ui-primary)';
                     default:
-                        return "#7a316f"; // purple
+                        return 'var(--ui-text-muted)';
                 }
             },
             isClientEnabled(dbInbound, email) {
-                clientStats = dbInbound.clientStats ? dbInbound.clientStats.find(stats => stats.email === email) : null;
+                const clientStats = dbInbound.clientStats ? dbInbound.clientStats.find(stats => stats.email === email) : null;
                 return clientStats ? clientStats['enable'] : true;
             },
             isClientOnline(email) {
                 return this.onlineClients.includes(email);
             },
             isRemovable(dbInboundId) {
-                return this.getInboundClients(this.dbInbounds.find(row => row.id === dbInboundId)).length > 1;
+                const inbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                return inbound ? this.getInboundClients(inbound).length > 0 : false;
             },
             inboundLinks(dbInboundId) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
-                newDbInbound = this.checkFallback(dbInbound);
-                txtModal.show('{{ i18n "pages.inbounds.export"}}', newDbInbound.genInboundLinks(this.remarkModel), newDbInbound.remark);
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const newDbInbound = this.checkFallback(dbInbound);
+                const links = newDbInbound.genInboundLinks(this.remarkModel);
+                if (!links || links.trim() === '') {
+                    this.$message.warning('{{ i18n "pages.inbounds.noClientsToast" }}');
+                    return;
+                }
+                txtModal.show('{{ i18n "pages.inbounds.export" }}', links, newDbInbound.remark);
+            },
+            // MASQUE has no share link format, so its clients only work through
+            // the JSON subscription; the plain one answers them with an error.
+            subLinkFor(dbInbound, subId) {
+                if (dbInbound.protocol === Protocols.MASQUE) return this.subSettings.subJsonURI + subId;
+                return this.subSettings.subURI + subId;
             },
             exportSubs(dbInboundId) {
                 const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
@@ -1500,12 +1596,16 @@
                 if (clients != null) {
                     clients.forEach(c => {
                         if (c.subId && c.subId.length > 0) {
-                            subLinks.push(this.subSettings.subURI + c.subId)
+                            subLinks.push(this.subLinkFor(dbInbound, c.subId))
                         }
                     })
                 }
+                if (subLinks.length === 0) {
+                    this.$message.warning('{{ i18n "pages.inbounds.noClientsToast" }}');
+                    return;
+                }
                 txtModal.show(
-                    '{{ i18n "pages.inbounds.export"}} - {{ i18n "pages.settings.subSettings" }}',
+                    '{{ i18n "pages.inbounds.export" }} - {{ i18n "pages.settings.subSettings" }}',
                     [...new Set(subLinks)].join('\n'),
                     dbInbound.remark + "-Subs");
             },
@@ -1527,13 +1627,13 @@
                     if (clients != null) {
                         clients.forEach(c => {
                             if (c.subId && c.subId.length > 0) {
-                                subLinks.push(this.subSettings.subURI + c.subId)
+                                subLinks.push(this.subLinkFor(dbInbound, c.subId))
                             }
                         })
                     }
                 }
                 txtModal.show(
-                    '{{ i18n "pages.inbounds.export"}} - {{ i18n "pages.settings.subSettings" }}',
+                    '{{ i18n "pages.inbounds.export" }} - {{ i18n "pages.settings.subSettings" }}',
                     [...new Set(subLinks)].join('\n'),
                     'All-Inbounds-Subs');
             },
@@ -1542,30 +1642,56 @@
                 for (const dbInbound of this.dbInbounds) {
                     copyText.push(dbInbound.genInboundLinks(this.remarkModel));
                 }
-                txtModal.show('{{ i18n "pages.inbounds.export"}}', copyText.join('\n'), 'All-Inbounds');
+                txtModal.show('{{ i18n "pages.inbounds.export" }}', copyText.join('\n'), 'All-Inbounds');
             },
             copyToClipboard(dbInboundId) {
-                dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
+                const dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
                 txtModal.show('{{ i18n "pages.inbounds.inboundData" }}', JSON.stringify(dbInbound, null, 2));
             },
-            async startDataRefreshLoop() {
-                while (this.isRefreshEnabled) {
+            startDataRefreshLoop() {
+                this.stopDataRefreshLoop();
+                let firstRun = true;
+                const tick = async () => {
+                    if (this._refreshStopped || !this.isRefreshEnabled) return;
+                    const shouldFetch = firstRun || !document.hidden;
+                    firstRun = false;
                     try {
-                        await this.getDBInbounds();
+                        if (shouldFetch && !this.refreshing) await this.getDBInbounds();
                     } catch (e) {
                         console.error(e);
                     }
-                    await PromiseUtil.sleep(this.refreshInterval);
+                    if (!this._refreshStopped && this.isRefreshEnabled) {
+                        this._dataRefreshTimer = setTimeout(tick, this.refreshInterval);
+                    }
+                };
+                this._refreshStopped = false;
+                tick();
+            },
+            stopDataRefreshLoop() {
+                this._refreshStopped = true;
+                if (this._dataRefreshTimer) {
+                    clearTimeout(this._dataRefreshTimer);
+                    this._dataRefreshTimer = null;
                 }
             },
             toggleRefresh() {
+                this.isRefreshEnabled = !this.isRefreshEnabled;
                 localStorage.setItem("isRefreshEnabled", this.isRefreshEnabled);
                 if (this.isRefreshEnabled) {
                     this.startDataRefreshLoop();
+                } else {
+                    this.stopDataRefreshLoop();
                 }
+            },
+            setRefreshInterval(val) {
+                this.refreshInterval = Math.max(5000, val);
+                this.changeRefreshInterval();
             },
             changeRefreshInterval() {
                 localStorage.setItem("refreshInterval", this.refreshInterval);
+                if (this.isRefreshEnabled) {
+                    this.startDataRefreshLoop();
+                }
             },
             async manualRefresh() {
                 if (!this.refreshing) {
@@ -1577,14 +1703,14 @@
             pagination(obj) {
                 if (this.pageSize > 0 && obj.length > this.pageSize) {
                     // Set page options based on object size
-                    sizeOptions = [];
-                    for (i = this.pageSize; i <= obj.length; i = i + this.pageSize) {
+                    const sizeOptions = [];
+                    for (let i = this.pageSize; i <= obj.length; i = i + this.pageSize) {
                         sizeOptions.push(i.toString());
                     }
                     // Add option to see all in one page
                     sizeOptions.push(i.toString());
 
-                    p = {
+                    const p = {
                         showSizeChanger: true,
                         size: 'small',
                         position: 'bottom',
@@ -1593,11 +1719,57 @@
                     };
                     return p;
                 }
-                return false
+                return false;
             },
             onResize() {
                 this.isMobile = window.innerWidth <= 768;
-            }
+            },
+            // Reorder helpers
+            moveUp(id) {
+                const idx = this.dbInbounds.findIndex(row => row.id === id);
+                if (idx > 0) {
+                    const tmpDb = this.dbInbounds[idx - 1];
+                    this.$set(this.dbInbounds, idx - 1, this.dbInbounds[idx]);
+                    this.$set(this.dbInbounds, idx, tmpDb);
+
+                    const tmp = this.inbounds[idx - 1];
+                    this.$set(this.inbounds, idx - 1, this.inbounds[idx]);
+                    this.$set(this.inbounds, idx, tmp);
+
+                    this.searchInbounds(this.searchKey);
+                    this.saveOrder();
+                }
+            },
+            moveDown(id) {
+                const idx = this.dbInbounds.findIndex(row => row.id === id);
+                if (idx >= 0 && idx < this.dbInbounds.length - 1) {
+                    const tmpDb = this.dbInbounds[idx + 1];
+                    this.$set(this.dbInbounds, idx + 1, this.dbInbounds[idx]);
+                    this.$set(this.dbInbounds, idx, tmpDb);
+
+                    const tmp = this.inbounds[idx + 1];
+                    this.$set(this.inbounds, idx + 1, this.inbounds[idx]);
+                    this.$set(this.inbounds, idx, tmp);
+
+                    this.searchInbounds(this.searchKey);
+                    this.saveOrder();
+                }
+            },
+            isFirst(id) {
+                const idx = this.dbInbounds.findIndex(row => row.id === id);
+                return idx <= 0;
+            },
+            isLast(id) {
+                const idx = this.dbInbounds.findIndex(row => row.id === id);
+                return idx === this.dbInbounds.length - 1;
+            },
+            collectIds() {
+                return this.dbInbounds.map(b => b.id);
+            },
+            async saveOrder() {
+                const ids = this.collectIds();
+                await this.submit('/panel/api/inbounds/reorder', JSON.stringify({ids: ids}));
+            },
         },
         watch: {
             searchKey: debounce(function (newVal) {
@@ -1605,14 +1777,8 @@
             }, 500)
         },
         mounted() {
-            const clientSortBy = localStorage.getItem('clientSortBy');
-            if (clientSortBy) {
-                this.clientSortBy = clientSortBy;
-            }
-            if (window.location.protocol !== "https:") {
-                this.showAlert = true;
-            }
-            window.addEventListener('resize', this.onResize);
+            this._onResizeDebounced = debounce(() => this.onResize(), 150);
+            window.addEventListener('resize', this._onResizeDebounced);
             this.onResize();
             this.loading();
             this.getDefaultSettings();
@@ -1623,39 +1789,71 @@
             }
             this.loading(false);
         },
+        beforeDestroy() {
+            this.stopDataRefreshLoop();
+            if (this._onResizeDebounced) {
+                window.removeEventListener('resize', this._onResizeDebounced);
+            }
+        },
         computed: {
+            userCaps() {
+                const u = this.currentUser;
+                const notViewer = !!u && !u.isViewer;
+                return {
+                    isAdmin: !!(u && u.isAdmin),
+                    canResetTraffic: notViewer && !!(u && u.canResetTraffic),
+                    canViewLinks: !!(u && (u.isAdmin || u.isViewer || u.canViewLinks)),
+                    canCreateInbounds: notViewer && XuiPerms.has(u, 'inbounds:create'),
+                    canEditInbounds: notViewer && XuiPerms.has(u, 'inbounds:edit'),
+                    canDeleteInbounds: notViewer && XuiPerms.has(u, 'inbounds:delete'),
+                    canCreateClients: notViewer && XuiPerms.has(u, 'clients:create'),
+                    canEditClients: notViewer && XuiPerms.has(u, 'clients:edit'),
+                    canDeleteClients: notViewer && XuiPerms.has(u, 'clients:delete'),
+                };
+            },
             total() {
                 let down = 0, up = 0;
-                let clients = 0, deactive = [], depleted = [], expiring = [];
+                let deactive = [], depleted = [], expiring = [];
+                const allClientEmails = new Set();
                 this.dbInbounds.forEach(dbInbound => {
                     down += dbInbound.down;
                     up += dbInbound.up;
                     if (this.clientCount[dbInbound.id]) {
-                        clients += this.clientCount[dbInbound.id].clients;
-                        deactive = deactive.concat(this.clientCount[dbInbound.id].deactive);
-                        depleted = depleted.concat(this.clientCount[dbInbound.id].depleted);
-                        expiring = expiring.concat(this.clientCount[dbInbound.id].expiring);
+                        (this.clientCount[dbInbound.id].active || []).forEach(e => allClientEmails.add(e));
+                        (this.clientCount[dbInbound.id].deactive || []).forEach(e => {
+                            allClientEmails.add(e);
+                            deactive.push(e);
+                        });
+                        (this.clientCount[dbInbound.id].depleted || []).forEach(e => {
+                            allClientEmails.add(e);
+                            depleted.push(e);
+                        });
+                        (this.clientCount[dbInbound.id].expiring || []).forEach(e => {
+                            allClientEmails.add(e);
+                            expiring.push(e);
+                        });
                     }
                 });
+                const deactiveSet = new Set(deactive);
                 return {
                     down: down,
                     up: up,
-                    clients: clients,
-                    deactive: deactive,
-                    depleted: depleted,
-                    expiring: expiring,
+                    clients: allClientEmails.size,
+                    deactive: [...deactiveSet],
+                    depleted: [...new Set(depleted)].filter(e => !deactiveSet.has(e)),
+                    expiring: [...new Set(expiring)].filter(e => !deactiveSet.has(e)),
                 };
             }
         },
     });
 </script>
 
-{{template "inboundModal"}}
-{{template "promptModal"}}
-{{template "qrcodeModal"}}
-{{template "textModal"}}
-{{template "inboundInfoModal"}}
-{{template "clientsModal"}}
-{{template "clientsBulkModal"}}
+{{ template "inboundModal" }}
+{{ template "promptModal" }}
+{{ template "qrcodeModal" }}
+{{ template "textModal" }}
+{{ template "inboundInfoModal" }}
+{{ template "clientsModal" . }}
+{{ template "clientsBulkModal" . }}
 </body>
 </html>

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-{{template "head" .}}
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/codemirror.min.css?{{ .cur_ver }}">
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/fold/foldgutter.css">
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/xq.min.css?{{ .cur_ver }}">
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/lint/lint.css">
+{{ template "head" . }}
+<link href="{{ .base_path }}assets/codemirror/codemirror.min.css?{{ .cur_ver }}" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/fold/foldgutter.css" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/xq.min.css?{{ .cur_ver }}" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/lint/lint.css" rel="stylesheet">
 
 <script src="{{ .base_path }}assets/base64/base64.min.js"></script>
 <script src="{{ .base_path }}assets/js/model/outbound.js?{{ .cur_ver }}"></script>
@@ -65,68 +65,290 @@
     .ant-list-item > li {
         padding: 10px 20px !important;
     }
+
+    /* Telemetry Stat Cards & Badges */
+    .telemetry-grid {
+        display: grid;
+        gap: 12px;
+        width: 100%;
+    }
+    .telemetry-grid-3 {
+        grid-template-columns: repeat(3, 1fr);
+    }
+    .telemetry-grid-2 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    @media (max-width: 640px) {
+        .telemetry-grid-3, .telemetry-grid-2 {
+            grid-template-columns: 1fr;
+        }
+    }
+    .telemetry-stat-card {
+        background: var(--ui-surface-muted);
+        border: 1px solid var(--ui-border);
+        border-radius: var(--ui-radius);
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .telemetry-stat-card:hover {
+        border-color: var(--ui-primary);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .telemetry-stat-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--ui-text-muted);
+        font-weight: 500;
+    }
+    .telemetry-stat-value {
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-family: var(--font-mono, monospace);
+    }
+
+    /* Telemetry Parsed Traffic Items */
+    .telemetry-stats-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+    .telemetry-parsed-stat-item {
+        background: var(--ui-surface-muted);
+        border: 1px solid var(--ui-border);
+        border-radius: var(--ui-radius);
+        padding: 10px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        transition: border-color 0.2s;
+    }
+    .telemetry-parsed-stat-item:hover {
+        border-color: var(--ui-primary);
+    }
+    .telemetry-stat-left {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        flex: 1;
+    }
+    .telemetry-stat-tags {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .telemetry-category-tag {
+        margin: 0 !important;
+        font-size: 11px !important;
+        line-height: 18px !important;
+        padding: 0 6px !important;
+        font-weight: 600;
+    }
+    .telemetry-badge-down {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: #10b981;
+        background: rgba(16, 185, 129, 0.12);
+        padding: 1px 7px;
+        border-radius: 4px;
+        font-weight: 600;
+    }
+    .telemetry-badge-up {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: #3b82f6;
+        background: rgba(59, 130, 246, 0.12);
+        padding: 1px 7px;
+        border-radius: 4px;
+        font-weight: 600;
+    }
+    .telemetry-badge-neutral {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: var(--ui-text-muted);
+        background: rgba(150, 150, 150, 0.12);
+        padding: 1px 7px;
+        border-radius: 4px;
+    }
+    .telemetry-stat-target {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ui-text);
+        word-break: break-all;
+    }
+    .telemetry-stat-raw-key {
+        font-size: 10px;
+        color: var(--ui-text-muted);
+        word-break: break-all;
+        font-family: var(--font-mono, monospace);
+    }
+    .telemetry-stat-right {
+        text-align: right;
+        flex-shrink: 0;
+    }
+    .telemetry-stat-bytes {
+        font-size: 14px;
+        font-weight: 700;
+        font-family: var(--font-mono, monospace);
+        color: var(--ui-primary);
+    }
+    .telemetry-stat-bytes.down-bytes {
+        color: #10b981;
+    }
+    .telemetry-stat-bytes.up-bytes {
+        color: #3b82f6;
+    }
+
+    /* Clean Inspector Traffic List */
+    .telemetry-clean-traffic-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .telemetry-clean-traffic-row {
+        background: var(--ui-surface-muted);
+        border: 1px solid var(--ui-border);
+        border-radius: 6px;
+        padding: 7px 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+    .telemetry-clean-traffic-left {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        flex: 1;
+        gap: 6px;
+    }
+    .telemetry-clean-traffic-target {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ui-text);
+        word-break: break-all;
+    }
+    .telemetry-arrow-down {
+        color: #10b981;
+    }
+    .telemetry-arrow-up {
+        color: #3b82f6;
+    }
+    .telemetry-arrow-neutral {
+        color: var(--ui-text-muted);
+    }
+    .telemetry-clean-traffic-val {
+        font-size: 12px;
+        font-weight: 700;
+        font-family: var(--font-mono, monospace);
+        color: var(--ui-primary);
+        flex-shrink: 0;
+    }
+    .telemetry-clean-traffic-val.down-val {
+        color: #10b981;
+    }
+    .telemetry-clean-traffic-val.up-val {
+        color: #3b82f6;
+    }
+
+    /* Ant Descriptions bordered theme fix */
+    .ant-descriptions-bordered .ant-descriptions-item-label {
+        background-color: var(--ui-surface-muted) !important;
+        color: var(--ui-text-muted) !important;
+        border-color: var(--ui-border) !important;
+    }
+    .ant-descriptions-bordered .ant-descriptions-item-content {
+        background-color: transparent !important;
+        color: var(--ui-text) !important;
+        border-color: var(--ui-border) !important;
+    }
+    .ant-descriptions-bordered {
+        border-color: var(--ui-border) !important;
+    }
 </style>
 <body>
-<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+<a-layout :class="themeSwitcher.currentTheme" id="app" v-cloak>
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <transition name="list" appear>
-                    <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
+            <a-spin :delay="500" :spinning="spinning" tip='{{ i18n "loading" }}'>
+                <transition appear name="list">
+                    <a-alert closable color="red" description='{{ i18n "secAlertSsl" }}'
                              message='{{ i18n "secAlertTitle" }}'
-                             color="red"
-                             description='{{ i18n "secAlertSsl" }}'
-                             show-icon closable>
+                             show-icon
+                             style="margin-bottom: 10px"
+                             type="error" v-if="showAlert">
                     </a-alert>
                 </transition>
-                <a-space direction="vertical">
+                <transition appear name="list">
+                    <a-alert closable type="warning" show-icon
+                             message='{{ i18n "pages.xray.rolledBackNoticeTitle" }}'
+                             :description="rollbackReason || '{{ i18n "pages.xray.rolledBackNoticeDesc" }}'"
+                             style="margin-bottom: 10px"
+                             v-if="isRolledBack">
+                    </a-alert>
+                </transition>
+                <a-space direction="vertical" style="width: 100%;">
                     <a-card hoverable style="margin-bottom: .5rem;">
-                        <a-row style="display: flex; flex-wrap: wrap; align-items: center;">
-                            <a-col :xs="24" :sm="10" style="padding: 4px;">
-                                <a-space direction="horizontal">
-                                    <a-button type="primary" :disabled="saveBtnDisable" @click="updateXraySetting">{{
-                                        i18n "pages.xray.save" }}
+                        <a-row class="panel-toolbar">
+                            <a-col :sm="10" :xs="24" class="panel-toolbar-actions">
+                                <div class="panel-action-row">
+                                    <a-button :disabled="saveBtnDisable" @click="updateXraySetting" icon="save" type="primary">{{ i18n "pages.xray.save" }}</a-button>
+                                    <a-button :disabled="!saveBtnDisable" @click="restartXray" icon="reload" type="danger">{{ i18n "pages.xray.restart" }}</a-button>
+                                    <a-button v-if="hasWorkingConfig" @click="rollbackXray" type="dashed" style="color: #fa8c16; border-color: #fa8c16;">
+                                        <a-icon type="rollback"></a-icon>{{ i18n "pages.xray.rollback" }}
                                     </a-button>
-                                    <a-button type="danger" :disabled="!saveBtnDisable" @click="restartXray">{{ i18n
-                                        "pages.xray.restart" }}
-                                    </a-button>
-                                    <a-popover v-if="restartResult"
-                                               :overlay-class-name="themeSwitcher.currentTheme">
+                                    <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                               v-if="restartResult">
                                         <span slot="title" style="font-size: 12pt">Error in running xray-core</span>
                                         <template slot="content">
-                                            <p style="max-width: 400px" v-for="line in restartResult.split('\n')">[[
-                                                line ]]</p>
+                                            <p style="max-width: 400px" v-for="line in restartResult.split('\n')">[[ line ]]</p>
                                         </template>
                                         <a-icon type="question-circle"></a-icon>
                                     </a-popover>
-                                </a-space>
+                                </div>
                             </a-col>
-                            <a-col :xs="24" :sm="14">
+                            <a-col :sm="14" :xs="24" class="panel-toolbar-notice">
                                 <template>
-                                    <div>
+                                    <div class="panel-toolbar-notice-content">
                                         <a-back-top :target="() => document.getElementById('content-layout')"
                                                     visibility-height="200"></a-back-top>
-                                        <a-alert type="warning" style="float: right; width: fit-content"
-                                                 message='{{ i18n "pages.settings.infoDesc" }}' show-icon>
+                                        <a-alert message='{{ i18n "pages.xray.infoDesc" }}' show-icon
+                                                 class="panel-inline-notice" type="warning">
                                         </a-alert>
                                     </div>
                                 </template>
                             </a-col>
                         </a-row>
                     </a-card>
-                    <a-tabs class="ant-card-dark-box-nohover" default-active-key="1"
-                            @change="(activeKey) => { this.changePage(activeKey); }"
-                            :class="themeSwitcher.currentTheme">
-                        <a-tab-pane key="tpl-basic" tab='{{ i18n "pages.xray.basicTemplate"}}'
-                                    style="padding-top: 20px;">
+                    <a-tabs :class="themeSwitcher.currentTheme" @change="(activeKey) => { this.changePage(activeKey); }"
+                            class="ant-card-dark-box-nohover"
+                            default-active-key="1">
+                        <a-tab-pane key="tpl-basic" tab='{{ i18n "pages.xray.basicTemplate" }}'>
                             <a-collapse>
-                                <a-collapse-panel header='{{ i18n "pages.xray.generalConfigs"}}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
+                                <a-collapse-panel header='{{ i18n "pages.xray.generalConfigs" }}'>
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center;" type="warning">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.generalConfigsDesc" }}
                                             </template>
                                         </a-alert>
@@ -134,17 +356,18 @@
                                     <a-list-item>
                                         <a-row style="padding: 10px 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title='{{ i18n "pages.xray.FreedomStrategy" }}'
-                                                                  description='{{ i18n "pages.xray.FreedomStrategyDesc" }}'>
+                                                <a-list-item-meta
+                                                        description='{{ i18n "pages.xray.FreedomStrategyDesc" }}'
+                                                        title='{{ i18n "pages.xray.FreedomStrategy" }}'>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select v-model="freedomStrategy"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme"
-                                                              style="width: 100%">
-                                                        <a-select-option v-for="s in OutboundDomainStrategies"
-                                                                         :value="s">[[ s ]]
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              style="width: 100%"
+                                                              v-model="freedomStrategy">
+                                                        <a-select-option :value="s"
+                                                            v-for="s in OutboundDomainStrategies">[[ s ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
@@ -152,31 +375,36 @@
                                         </a-row>
                                         <a-row style="padding: 10px 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title='{{ i18n "pages.xray.RoutingStrategy" }}'
-                                                                  description='{{ i18n "pages.xray.RoutingStrategyDesc" }}'>
+                                                <a-list-item-meta
+                                                        description='{{ i18n "pages.xray.RoutingStrategyDesc" }}'
+                                                        title='{{ i18n "pages.xray.RoutingStrategy" }}'>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
-                                                <a-select v-model="routingStrategy"
-                                                          :dropdown-class-name="themeSwitcher.currentTheme"
-                                                          style="width: 100%">
-                                                    <a-select-option v-for="s in routingDomainStrategies" :value="s">[[
-                                                        s ]]
+                                                <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                          style="width: 100%"
+                                                          v-model="routingStrategy">
+                                                    <a-select-option :value="s" v-for="s in routingDomainStrategies">[[ s ]]
                                                     </a-select-option>
                                                 </a-select>
                                             </a-col>
                                         </a-row>
-                                        <setting-list-item type="switch" title='{{ i18n "pages.xray.outBoundTraffic"}}'
-                                                           desc='{{ i18n "pages.xray.outBoundTrafficDesc"}}'
-                                                           v-model="outboundTraffic"></setting-list-item>
+                                        <setting-list-item desc='{{ i18n "pages.xray.outboundTestUrlDesc" }}' placeholder="https://www.google.com/generate_204"
+                                            title='{{ i18n "pages.xray.outboundTestUrl" }}'
+                                            type="text"
+                                            v-model="outboundTestUrl"></setting-list-item>
+                                        <setting-list-item desc='{{ i18n "pages.xray.outBoundTrafficDesc" }}'
+                                            title='{{ i18n "pages.xray.outBoundTraffic" }}'
+                                            type="switch"
+                                            v-model="outboundTraffic"></setting-list-item>
                                     </a-list-item>
                                 </a-collapse-panel>
                                 <a-collapse-panel header='{{ i18n "pages.xray.logConfigs" }}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center;" type="warning">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.logConfigsDesc" }}
                                             </template>
                                         </a-alert>
@@ -184,16 +412,16 @@
                                     <a-list-item>
                                         <a-row style="padding: 10px 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title='{{ i18n "pages.xray.logLevel" }}'
-                                                                  description='{{ i18n "pages.xray.logLevelDesc" }}'>
+                                                <a-list-item-meta description='{{ i18n "pages.xray.logLevelDesc" }}'
+                                                    title='{{ i18n "pages.xray.logLevel" }}'>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select v-model="logLevel"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme"
-                                                              style="width: 100%">
-                                                        <a-select-option v-for="s in log.loglevel" :value="s">[[ s ]]
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              style="width: 100%"
+                                                              v-model="logLevel">
+                                                        <a-select-option :value="s" v-for="s in log.loglevel">[[ s ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
@@ -201,17 +429,17 @@
                                         </a-row>
                                         <a-row style="padding: 10px 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title='{{ i18n "pages.xray.accessLog" }}'
-                                                                  description='{{ i18n "pages.xray.accessLogDesc" }}'>
+                                                <a-list-item-meta description='{{ i18n "pages.xray.accessLogDesc" }}'
+                                                    title='{{ i18n "pages.xray.accessLog" }}'>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select v-model="accessLog"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme"
-                                                              style="width: 100%">
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              style="width: 100%"
+                                                              v-model="accessLog">
                                                         <a-select-option value=''>Empty</a-select-option>
-                                                        <a-select-option v-for="s in log.access" :value="s">[[ s ]]
+                                                        <a-select-option :value="s" v-for="s in log.access">[[ s ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
@@ -219,17 +447,17 @@
                                         </a-row>
                                         <a-row style="padding: 10px 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title='{{ i18n "pages.xray.errorLog" }}'
-                                                                  description='{{ i18n "pages.xray.errorLogDesc" }}'>
+                                                <a-list-item-meta description='{{ i18n "pages.xray.errorLogDesc" }}'
+                                                    title='{{ i18n "pages.xray.errorLog" }}'>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select v-model="errorLog"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme"
-                                                              style="width: 100%">
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              style="width: 100%"
+                                                              v-model="errorLog">
                                                         <a-select-option value=''>Empty</a-select-option>
-                                                        <a-select-option v-for="s in log.error" :value="s">[[ s ]]
+                                                        <a-select-option :value="s" v-for="s in log.error">[[ s ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
@@ -237,53 +465,77 @@
                                         </a-row>
                                         <a-row style="padding: 10px 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title='{{ i18n "pages.xray.maskAddress" }}'
-                                                                  description='{{ i18n "pages.xray.maskAddressDesc" }}'>
+                                                <a-list-item-meta description='{{ i18n "pages.xray.maskAddressDesc" }}'
+                                                    title='{{ i18n "pages.xray.maskAddress" }}'>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select v-model="maskAddressLog"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme"
-                                                              style="width: 100%">
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              style="width: 100%"
+                                                              v-model="maskAddressLog">
                                                         <a-select-option value=''>Empty</a-select-option>
-                                                        <a-select-option v-for="s in log.maskAddress" :value="s">[[ s
-                                                            ]]
+                                                        <a-select-option :value="s" v-for="s in log.maskAddress">[[ s ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
                                             </a-col>
                                         </a-row>
-                                        <setting-list-item type="switch" title='{{ i18n "pages.xray.dnsLog"}}'
-                                                           desc='{{ i18n "pages.xray.dnsLogDesc"}}'
-                                                           v-model="dnslog"></setting-list-item>
+                                        <setting-list-item desc='{{ i18n "pages.xray.dnsLogDesc" }}'
+                                            title='{{ i18n "pages.xray.dnsLog" }}'
+                                            type="switch"
+                                            v-model="dnslog"></setting-list-item>
                                     </a-list-item>
                                 </a-collapse-panel>
-                                <a-collapse-panel header='{{ i18n "pages.xray.blockConfigs"}}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
+                                <a-collapse-panel header='{{ i18n "pages.xray.blockConfigs" }}'>
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center;" type="warning">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.blockConfigsDesc" }}
                                             </template>
                                         </a-alert>
                                     </a-row>
                                     <a-list-item>
-                                        <setting-list-item type="switch" title='{{ i18n "pages.xray.Torrent"}}'
-                                                           desc='{{ i18n "pages.xray.TorrentDesc"}}'
-                                                           v-model="torrentSettings"></setting-list-item>
-                                        <setting-list-item type="switch" title='{{ i18n "pages.xray.Family"}}'
-                                                           desc='{{ i18n "pages.xray.FamilyDesc"}}'
-                                                           v-model="familyProtectSettings"></setting-list-item>
+                                        <setting-list-item desc='{{ i18n "pages.xray.TorrentDesc" }}'
+                                            title='{{ i18n "pages.xray.Torrent" }}'
+                                            type="switch"
+                                            v-model="torrentSettings"></setting-list-item>
+                                        <setting-list-item desc='{{ i18n "pages.xray.FamilyDesc" }}'
+                                            title='{{ i18n "pages.xray.Family" }}'
+                                            type="switch"
+                                            v-model="familyProtectSettings"></setting-list-item>
                                     </a-list-item>
                                 </a-collapse-panel>
-                                <a-collapse-panel header='{{ i18n "pages.xray.basicRouting"}}'>
+                                <a-collapse-panel header='{{ i18n "pages.xray.metrics.title" }}'>
                                     <a-row :xs="24" :sm="24" :lg="12">
                                         <a-alert type="warning" style="text-align: center;">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon type="exclamation-circle" theme="filled" style="color: var(--ui-warning)"></a-icon>
+                                                {{ i18n "pages.xray.metrics.desc" }}
+                                            </template>
+                                        </a-alert>
+                                    </a-row>
+                                    <a-list-item>
+                                    <setting-list-item type="switch" title='{{ i18n "enable" }}' desc='{{ i18n "pages.xray.metrics.enableDesc" }}' v-model="metricsEnable"></setting-list-item>
+                                    <template v-if="metricsEnable">
+                                        <setting-list-item type="text" title='{{ i18n "pages.inbounds.address" }}' desc='{{ i18n "pages.xray.metrics.listenDesc" }}' v-model="metricsListen"></setting-list-item>
+                                        <setting-list-item type="text" title='{{ i18n "pages.xray.metrics.tag" }}' desc='{{ i18n "pages.xray.metrics.tagDesc" }}' v-model="metricsTag"></setting-list-item>
+                                    </template>
+                                    <div style="margin-top: 18px; margin-bottom: 14px; padding: 0 20px;">
+                                        <a-button icon="dashboard" type="primary" style="border-radius: var(--ui-radius);" @click="fetchXrayMetrics">
+                                            {{ i18n "pages.xray.metrics.accessBtn" }}
+                                        </a-button>
+                                    </div>
+                                    </a-list-item>
+                                </a-collapse-panel>
+                                <a-collapse-panel header='{{ i18n "pages.xray.basicRouting" }}'>
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center;" type="warning">
+                                            <template slot="message">
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.blockConnectionsConfigsDesc" }}
                                             </template>
                                         </a-alert>
@@ -296,11 +548,11 @@
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select mode="tags" v-model="blockedIPs" style="width: 100%"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme">
-                                                        <a-select-option :value="p.value" :label="p.label"
-                                                                         v-for="p in settingsData.IPsOptions"> [[
-                                                            p.label ]]
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              mode="tags" style="width: 100%"
+                                                              v-model="blockedIPs">
+                                                        <a-select-option :label="p.label" :value="p.value"
+                                                            v-for="p in settingsData.IPsOptions"> [[ p.label ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
@@ -315,11 +567,12 @@
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select mode="tags" style="width: 100%"
-                                                              v-model="blockedDomains"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme">
-                                                        <a-select-option :value="p.value" :label="p.label"
-                                                                         v-for="p in settingsData.BlockDomainsOptions">
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              mode="tags"
+                                                              style="width: 100%"
+                                                              v-model="blockedDomains">
+                                                        <a-select-option :label="p.label" :value="p.value"
+                                                            v-for="p in settingsData.BlockDomainsOptions">
                                                             [[ p.label ]]
                                                         </a-select-option>
                                                     </a-select>
@@ -327,11 +580,11 @@
                                             </a-col>
                                         </a-row>
                                     </a-list-item>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center; margin-top: 20px;">
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center; margin-top: 20px;" type="warning">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.directConnectionsConfigsDesc" }}
                                             </template>
                                         </a-alert>
@@ -344,12 +597,12 @@
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select mode="tags" style="width: 100%"
-                                                              v-model="directIPs"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme">
-                                                        <a-select-option :value="p.value" :label="p.label"
-                                                                         v-for="p in settingsData.IPsOptions"> [[
-                                                            p.label ]]
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              mode="tags"
+                                                              style="width: 100%"
+                                                              v-model="directIPs">
+                                                        <a-select-option :label="p.label" :value="p.value"
+                                                            v-for="p in settingsData.IPsOptions"> [[ p.label ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
@@ -364,23 +617,23 @@
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select mode="tags" style="width: 100%"
-                                                              v-model="directDomains"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme">
-                                                        <a-select-option :value="p.value" :label="p.label"
-                                                                         v-for="p in settingsData.DomainsOptions"> [[
-                                                            p.label ]]
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              mode="tags"
+                                                              style="width: 100%"
+                                                              v-model="directDomains">
+                                                        <a-select-option :label="p.label" :value="p.value"
+                                                            v-for="p in settingsData.DomainsOptions"> [[ p.label ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
                                             </a-col>
                                         </a-row>
                                     </a-list-item>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center; margin-top: 20px;">
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center; margin-top: 20px;" type="warning">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.ipv4RoutingDesc" }}
                                             </template>
                                         </a-alert>
@@ -393,30 +646,29 @@
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
-                                                    <a-select mode="tags" style="width: 100%"
-                                                              v-model="ipv4Domains"
-                                                              :dropdown-class-name="themeSwitcher.currentTheme">
-                                                        <a-select-option :value="p.value" :label="p.label"
-                                                                         v-for="p in settingsData.ServicesOptions"> [[
-                                                            p.label ]]
+                                                    <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                              mode="tags"
+                                                              style="width: 100%"
+                                                              v-model="ipv4Domains">
+                                                        <a-select-option :label="p.label" :value="p.value"
+                                                            v-for="p in settingsData.ServicesOptions"> [[ p.label ]]
                                                         </a-select-option>
                                                     </a-select>
                                                 </template>
                                             </a-col>
                                         </a-row>
                                     </a-list-item>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center; margin-top: 20px;">
+                                    <a-row :lg="12" :sm="24" :xs="24">
+                                        <a-alert style="text-align: center; margin-top: 20px;" type="warning">
                                             <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled"
-                                                        style="color: #FFA031"></a-icon>
+                                                <a-icon style="color: var(--ui-warning)" theme="filled"
+                                                        type="exclamation-circle"></a-icon>
                                                 {{ i18n "pages.xray.warpRoutingDesc" }}
                                             </template>
                                         </a-alert>
                                     </a-row>
                                     <a-list-item>
                                         <template v-if="WarpExist">
-                                            <a-list-item>
                                                 <a-row style="padding: 0 20px">
                                                     <a-col :lg="24" :xl="12">
                                                         <a-list-item-meta
@@ -424,76 +676,85 @@
                                                     </a-col>
                                                     <a-col :lg="24" :xl="12">
                                                         <template>
-                                                            <a-select mode="tags" style="width: 100%"
-                                                                      v-model="warpDomains"
-                                                                      :dropdown-class-name="themeSwitcher.currentTheme">
-                                                                <a-select-option :value="p.value" :label="p.label"
-                                                                                 v-for="p in settingsData.ServicesOptions">
+                                                            <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                                      mode="tags"
+                                                                      style="width: 100%"
+                                                                      v-model="warpDomains">
+                                                                <a-select-option :label="p.label" :value="p.value"
+                                                                    v-for="p in settingsData.ServicesOptions">
                                                                     [[ p.label ]]
                                                                 </a-select-option>
                                                             </a-select>
                                                         </template>
                                                     </a-col>
                                                 </a-row>
-                                            </a-list-item>
                                         </template>
-                                        <a-button style="margin-left: 20px;" v-else type="primary" icon="cloud"
-                                                  @click="showWarp()">WARP
-                                        </a-button>
+                                        <a-button @click="showWarp()" icon="cloud" style="margin-left: 20px;"
+                                                  type="primary"
+                                                  v-else>WARP</a-button>
                                     </a-list-item>
                                 </a-collapse-panel>
-                                <a-collapse-panel header='{{ i18n "pages.settings.resetDefaultConfig"}}'>
+                                <a-collapse-panel header='{{ i18n "pages.settings.resetDefaultConfig" }}'>
                                     <a-space direction="horizontal" style="padding: 0 20px">
-                                        <a-button type="danger" @click="resetXrayConfigToDefault">{{ i18n
-                                            "pages.settings.resetDefaultConfig" }}
-                                        </a-button>
+                                        <a-button @click="resetXrayConfigToDefault" type="danger">{{ i18n "pages.settings.resetDefaultConfig" }}</a-button>
                                     </a-space>
                                 </a-collapse-panel>
                             </a-collapse>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-routing" tab='{{ i18n "pages.xray.Routings"}}' style="padding-top: 20px;">
-                            <a-button type="primary" icon="plus" @click="addRule">{{ i18n "pages.xray.rules.add" }}
-                            </a-button>
-                            <a-table-sortable :columns="isMobile ? rulesMobileColumns : rulesColumns" bordered
-                                              :row-key="r => r.key"
-                                              :data-source="routingRuleData"
-                                              :scroll="isMobile ? {} : { x: 1000 }"
-                                              :pagination="false"
-                                              :indent-size="0"
-                                              :style="isMobile ? 'padding: 5px 0' : 'margin-top: 10px;'"
+                        <a-tab-pane class="xray-table-pane" key="tpl-routing" tab='{{ i18n "pages.xray.Routings" }}'>
+                            <a-collapse :style="{ marginBottom: '16px' }">
+                                <a-collapse-panel header='{{ i18n "pages.xray.routingScript" }}'>
+                                    <p style="color: var(--ui-text-muted); font-size: 13px; margin-bottom: 8px;">
+                                        {{ i18n "pages.xray.routingScriptDesc" }}
+                                    </p>
+                                    <a-textarea :rows="5" placeholder="function routing(ctx) ... end" v-model="routingScript"></a-textarea>
+                                </a-collapse-panel>
+                            </a-collapse>
+                            <div class="xray-table-actions">
+                                <a-button @click="addRule" icon="plus" type="primary">{{ i18n "pages.xray.rules.add" }}</a-button>
+                            </div>
+                            <a-table-sortable :columns="isMobile ? rulesMobileColumns : rulesColumns"
+                                class="xray-data-table"
+                                :data-source="routingRuleData"
+                                :indent-size="0"
+                                :pagination="false"
+                                :row-key="r => r.key"
+                                               :scroll="{ x: isMobile ? 720 : 1380 }"
+                                              bordered
                                               v-on:onSort="replaceRule">
                                 <template slot="action" slot-scope="text, rule, index">
                                     <table-sort-trigger :item-index="index"></table-sort-trigger>
                                     <span class="ant-table-row-index"> [[ index+1 ]] </span>
                                     <a-dropdown :trigger="['click']">
-                                        <a-icon @click="e => e.preventDefault()" type="more"
-                                                style="font-size: 16px; text-decoration: bold;"></a-icon>
-                                        <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
-                                            <a-menu-item v-if="index>0" @click="replaceRule(index,0)">
+                                        <a-icon @click="e => e.preventDefault()"
+                                                style="font-size: 16px; text-decoration: bold;"
+                                                type="more"></a-icon>
+                                        <a-menu :theme="themeSwitcher.currentTheme" slot="overlay">
+                                            <a-menu-item @click="replaceRule(index,0)" v-if="index>0">
                                                 <a-icon type="vertical-align-top"></a-icon>
-                                                {{ i18n "pages.xray.rules.first"}}
+                                                {{ i18n "pages.xray.rules.first" }}
                                             </a-menu-item>
-                                            <a-menu-item v-if="index>0" @click="replaceRule(index,index-1)">
+                                            <a-menu-item @click="replaceRule(index,index-1)" v-if="index>0">
                                                 <a-icon type="arrow-up"></a-icon>
-                                                {{ i18n "pages.xray.rules.up"}}
+                                                {{ i18n "pages.xray.rules.up" }}
                                             </a-menu-item>
-                                            <a-menu-item v-if="index<routingRuleData.length-1"
-                                                         @click="replaceRule(index,index+1)">
+                                            <a-menu-item @click="replaceRule(index,index+1)"
+                                                v-if="index<routingRuleData.length-1">
                                                 <a-icon type="arrow-down"></a-icon>
-                                                {{ i18n "pages.xray.rules.down"}}
+                                                {{ i18n "pages.xray.rules.down" }}
                                             </a-menu-item>
-                                            <a-menu-item v-if="index<routingRuleData.length-1"
-                                                         @click="replaceRule(index,routingRuleData.length-1)">
+                                            <a-menu-item @click="replaceRule(index,routingRuleData.length-1)"
+                                                v-if="index<routingRuleData.length-1">
                                                 <a-icon type="vertical-align-bottom"></a-icon>
-                                                {{ i18n "pages.xray.rules.last"}}
+                                                {{ i18n "pages.xray.rules.last" }}
                                             </a-menu-item>
                                             <a-menu-item @click="editRule(index)">
                                                 <a-icon type="edit"></a-icon>
                                                 {{ i18n "edit" }}
                                             </a-menu-item>
                                             <a-menu-item @click="deleteRule(index)">
-                          <span style="color: #FF4D4F">
-                            <a-icon type="delete"></a-icon> {{ i18n "delete"}}
+                          <span style="color: var(--ui-danger)">
+                            <a-icon type="delete"></a-icon> {{ i18n "delete" }}
                           </span>
                                             </a-menu-item>
                                         </a-menu>
@@ -525,78 +786,64 @@
                                     </a-popover>
                                 </template>
                                 <template slot="info" slot-scope="text, rule, index">
-                                    <a-popover placement="bottomRight"
-                                               v-if="(rule.sourceIP+rule.sourcePort+rule.vlessRoute+rule.network+rule.protocol+rule.attrs+rule.ip+rule.domain+rule.port).length>0"
-                                               :overlay-class-name="themeSwitcher.currentTheme" trigger="click">
+                                    <a-popover :overlay-class-name="themeSwitcher.currentTheme"
+                                               placement="bottomRight"
+                                               trigger="click"
+                                               v-if="(rule.sourceIP+rule.sourcePort+rule.vlessRoute+rule.network+rule.protocol+rule.attrs+rule.ip+rule.domain+rule.port).length>0">
                                         <template slot="content">
                                             <table cellpadding="2" style="max-width: 300px;">
                                                 <tr v-if="rule.sourceIP">
                                                     <td>Source</td>
                                                     <td>
-                                                        <a-tag color="blue" v-for="r in rule.sourceIP.split(',')">[[ r
-                                                            ]]
-                                                        </a-tag>
+                                                        <a-tag color="blue" v-for="r in rule.sourceIP.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.sourcePort">
                                                     <td>Source Port</td>
                                                     <td>
-                                                        <a-tag color="green" v-for="r in rule.sourcePort.split(',')">[[
-                                                            r ]]
-                                                        </a-tag>
+                                                        <a-tag color="green" v-for="r in rule.sourcePort.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.vlessRoute">
                                                     <td>VLESS Route</td>
                                                     <td>
-                                                        <a-tag color="blue" v-for="r in rule.vlessRoute.split(',')">[[ r
-                                                            ]]
-                                                        </a-tag>
+                                                        <a-tag color="blue" v-for="r in rule.vlessRoute.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.network">
                                                     <td>Network</td>
                                                     <td>
-                                                        <a-tag color="blue" v-for="r in rule.network.split(',')">[[ r
-                                                            ]]
-                                                        </a-tag>
+                                                        <a-tag color="blue" v-for="r in rule.network.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.protocol">
                                                     <td>Protocol</td>
                                                     <td>
-                                                        <a-tag color="green" v-for="r in rule.protocol.split(',')">[[ r
-                                                            ]]
-                                                        </a-tag>
+                                                        <a-tag color="green" v-for="r in rule.protocol.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.attrs">
                                                     <td>Attrs</td>
                                                     <td>
-                                                        <a-tag color="blue" v-for="r in rule.attrs.split(',')">[[ r ]]
-                                                        </a-tag>
+                                                        <a-tag color="blue" v-for="r in rule.attrs.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.ip">
                                                     <td>IP</td>
                                                     <td>
-                                                        <a-tag color="green" v-for="r in rule.ip.split(',')">[[ r ]]
-                                                        </a-tag>
+                                                        <a-tag color="green" v-for="r in rule.ip.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.domain">
                                                     <td>Domain</td>
                                                     <td>
-                                                        <a-tag color="blue" v-for="r in rule.domain.split(',')">[[ r
-                                                            ]]
-                                                        </a-tag>
+                                                        <a-tag color="blue" v-for="r in rule.domain.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.port">
                                                     <td>Port</td>
                                                     <td>
-                                                        <a-tag color="green" v-for="r in rule.port.split(',')">[[ r ]]
-                                                        </a-tag>
+                                                        <a-tag color="green" v-for="r in rule.port.split(',')">[[ r ]]</a-tag>
                                                     </td>
                                                 </tr>
                                                 <tr v-if="rule.balancerTag">
@@ -614,48 +861,45 @@
                                 </template>
                             </a-table-sortable>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-outbound" tab='{{ i18n "pages.xray.Outbounds"}}' style="padding-top: 20px;"
-                                    force-render="true">
-                            <a-row>
-                                <a-col :xs="12" :sm="12" :lg="12">
-                                    <a-button type="primary" icon="plus" @click="addOutbound()"
-                                              style="margin-bottom: 10px;">
-                                        {{ i18n "pages.xray.outbound.addOutbound" }}
-                                    </a-button>
-                                    <a-button type="primary" icon="cloud" @click="showWarp()"
-                                              style="margin-bottom: 10px;">WARP
-                                    </a-button>
+                        <a-tab-pane class="xray-table-pane" force-render="true" key="tpl-outbound"
+                                    tab='{{ i18n "pages.xray.Outbounds" }}'>
+                            <a-row class="xray-table-actions">
+                                <a-col :lg="12" :sm="12" :xs="12" class="xray-table-action-buttons">
+                                    <a-button @click="addOutbound()" icon="plus" type="primary">{{ i18n "pages.xray.outbound.addOutbound" }}</a-button>
+                                    <a-button @click="showWarp()" icon="cloud" type="primary">WARP</a-button>
                                 </a-col>
-                                <a-col :xs="12" :sm="12" :lg="12" style="text-align: right;">
-                                    <a-icon type="sync" :spin="refreshing" @click="refreshOutboundTraffic()"
-                                            style="margin: 0 5px;"></a-icon>
-                                    <a-popconfirm placement="topRight" @confirm="resetOutboundTraffic(-1)"
-                                                  title='{{ i18n "pages.inbounds.resetTrafficContent"}}'
-                                                  :overlay-class-name="themeSwitcher.currentTheme"
-                                                  ok-text='{{ i18n "reset"}}'
-                                                  cancel-text='{{ i18n "cancel"}}'>
-                                        <a-icon slot="icon" type="question-circle-o"
-                                                :style="themeSwitcher.isDarkTheme ? 'color: #1890ff' : 'color: #1890ff'"></a-icon>
-                                        <a-icon type="retweet" style="cursor: pointer;"></a-icon>
+                                <a-col :lg="12" :sm="12" :xs="12" class="xray-table-tools">
+                                    <a-icon :spin="refreshing" @click="refreshOutboundTraffic()" style="margin: 0 5px;"
+                                            type="sync"></a-icon>
+                                    <a-popconfirm :overlay-class-name="themeSwitcher.currentTheme"
+                                        @confirm="resetOutboundTraffic(-1)"
+                                        cancel-text='{{ i18n "cancel" }}'
+                                        ok-text='{{ i18n "reset" }}'
+                                        placement="topRight"
+                                        title='{{ i18n "pages.inbounds.resetTrafficContent" }}'>
+                                        <a-icon style="color: var(--ui-primary)"
+                                                slot="icon"
+                                                type="question-circle-o"></a-icon>
+                                        <a-icon style="cursor: pointer; margin: 0 5px;" type="retweet"></a-icon>
                                     </a-popconfirm>
                                 </a-col>
                             </a-row>
-                            <a-table :columns="outboundColumns" bordered
-                                     :row-key="r => r.key"
-                                     :data-source="outboundData"
-                                     :scroll="isMobile ? {} : { x: 800 }"
-                                     :pagination="false"
+                            <a-table :columns="outboundColumns" :data-source="outboundData" class="xray-data-table"
                                      :indent-size="0"
-                                     :style="isMobile ? 'padding: 5px 5px' : 'margin-right: 1px;'">
+                                     :pagination="false"
+                                     :row-key="r => r.key"
+                                     :scroll="{ x: isMobile ? 680 : 800 }"
+                                     bordered>
                                 <template slot="action" slot-scope="text, outbound, index">
                                     [[ index+1 ]]
                                     <a-dropdown :trigger="['click']">
-                                        <a-icon @click="e => e.preventDefault()" type="more"
-                                                style="font-size: 16px; text-decoration: bold;"></a-icon>
-                                        <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
-                                            <a-menu-item v-if="index>0" @click="setFirstOutbound(index)">
+                                        <a-icon @click="e => e.preventDefault()"
+                                                style="font-size: 16px; text-decoration: bold;"
+                                                type="more"></a-icon>
+                                        <a-menu :theme="themeSwitcher.currentTheme" slot="overlay">
+                                            <a-menu-item @click="setFirstOutbound(index)" v-if="index>0">
                                                 <a-icon type="vertical-align-top"></a-icon>
-                                                {{ i18n "pages.xray.rules.first"}}
+                                                {{ i18n "pages.xray.rules.first" }}
                                             </a-menu-item>
                                             <a-menu-item @click="editOutbound(index)">
                                                 <a-icon type="edit"></a-icon>
@@ -663,197 +907,203 @@
                                             </a-menu-item>
                                             <a-menu-item @click="resetOutboundTraffic(index)">
                           <span>
-                            <a-icon type="retweet"></a-icon> {{ i18n "pages.inbounds.resetTraffic"}}
+                            <a-icon type="retweet"></a-icon> {{ i18n "pages.inbounds.resetTraffic" }}
                           </span>
                                             </a-menu-item>
                                             <a-menu-item @click="deleteOutbound(index)">
-                          <span style="color: #FF4D4F">
-                            <a-icon type="delete"></a-icon> {{ i18n "delete"}}
+                          <span style="color: var(--ui-danger)">
+                            <a-icon type="delete"></a-icon> {{ i18n "delete" }}
                           </span>
                                             </a-menu-item>
                                         </a-menu>
                                     </a-dropdown>
                                 </template>
                                 <template slot="address" slot-scope="text, outbound, index">
-                                    <p style="margin: 0 5px;" v-for="addr in findOutboundAddress(outbound)">[[ addr
-                                        ]]</p>
+                                    <p style="margin: 0 5px;" v-for="addr in findOutboundAddress(outbound)">[[ addr ]]</p>
                                 </template>
                                 <template slot="protocol" slot-scope="text, outbound, index">
-                                    <a-tag style="margin:0;" color="purple">[[ outbound.protocol ]]</a-tag>
+                                    <a-tag color="purple" style="margin:0;">[[ outbound.protocol ]]</a-tag>
                                     <template
                                             v-if="[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(outbound.protocol)">
-                                        <a-tag style="margin:0;" color="blue">[[ outbound.streamSettings.network ]]
-                                        </a-tag>
-                                        <a-tag style="margin:0;" v-if="outbound.streamSettings.security=='tls'"
-                                               color="green">tls
-                                        </a-tag>
-                                        <a-tag style="margin:0;" v-if="outbound.streamSettings.security=='reality'"
-                                               color="green">reality
-                                        </a-tag>
+                                        <a-tag color="blue" style="margin:0;">[[ outbound.streamSettings.network ]]</a-tag>
+                                        <a-tag color="green" style="margin:0;"
+                                               v-if="outbound.streamSettings.security=='tls'">tls</a-tag>
+                                        <a-tag color="green" style="margin:0;"
+                                               v-if="outbound.streamSettings.security=='reality'">reality</a-tag>
                                     </template>
                                 </template>
                                 <template slot="traffic" slot-scope="text, outbound, index">
                                     <a-tag color="green">[[ findOutboundTraffic(outbound) ]]</a-tag>
                                 </template>
-                            </a-table>
-                        </a-tab-pane>
-                        <a-tab-pane key="tpl-reverse" tab='{{ i18n "pages.xray.outbound.reverse"}}'
-                                    style="padding-top: 20px;" force-render="true">
-                            <a-button type="primary" icon="plus" @click="addReverse()" style="margin-bottom: 10px;">
-                                {{ i18n "pages.xray.outbound.addReverse" }}
-                            </a-button>
-                            <a-table :columns="reverseColumns" bordered v-if="reverseData.length>0"
-                                     :row-key="r => r.key"
-                                     :data-source="reverseData"
-                                     :scroll="isMobile ? {} : { x: 200 }"
-                                     :pagination="false"
-                                     :indent-size="0"
-                                     :style="isMobile ? 'padding: 5px 0' : 'margin-left: 1px;'">
-                                <template slot="action" slot-scope="text, reverse, index">
-                                    [[ index+1 ]]
-                                    <a-dropdown :trigger="['click']">
-                                        <a-icon @click="e => e.preventDefault()" type="more"
-                                                style="font-size: 16px; text-decoration: bold;"></a-icon>
-                                        <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
-                                            <a-menu-item @click="editReverse(index)">
-                                                <a-icon type="edit"></a-icon>
-                                                {{ i18n "edit" }}
-                                            </a-menu-item>
-                                            <a-menu-item @click="deleteReverse(index)">
-                          <span style="color: #FF4D4F">
-                            <a-icon type="delete"></a-icon> {{ i18n "delete"}}
-                          </span>
-                                            </a-menu-item>
-                                        </a-menu>
-                                    </a-dropdown>
+                                <template slot="test" slot-scope="text, outbound, index">
+                                    <a-tooltip>
+                                        <template slot="title">{{ i18n "pages.xray.outbound.test" }}
+                                        </template>
+                                        <a-button
+                                                :disabled="(outbound.protocol === 'blackhole' || outbound.tag === 'blocked') || (outboundTestStates[index] && outboundTestStates[index].testing)"
+                                                :loading="outboundTestStates[index] && outboundTestStates[index].testing"
+                                                @click="testOutbound(index)"
+                                                icon="thunderbolt"
+                                                shape="circle"
+                                                type="primary">
+                                        </a-button>
+                                    </a-tooltip>
+                                </template>
+                                <template slot="testResult" slot-scope="text, outbound, index">
+                                    <div
+                                            v-if="outboundTestStates[index] && outboundTestStates[index].result">
+                                        <a-tag color="green"
+                                               v-if="outboundTestStates[index].result.success">
+                                            [[ outboundTestStates[index].result.delay ]]ms
+                                            <span v-if="outboundTestStates[index].result.statusCode">
+                        ([[ outboundTestStates[index].result.statusCode
+                        ]])</span>
+                                        </a-tag>
+                                        <a-tooltip :title="outboundTestStates[index].result.error"
+                                                   v-else>
+                                            <a-tag color="red">Failed</a-tag>
+                                        </a-tooltip>
+                                    </div>
+                                    <span
+                                            v-else-if="outboundTestStates[index] && outboundTestStates[index].testing">
+                <a-icon type="loading"></a-icon>
+            </span>
+                                    <span v-else>-</span>
                                 </template>
                             </a-table>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-balancer" tab='{{ i18n "pages.xray.Balancers"}}' style="padding-top: 20px;"
-                                    force-render="true">
-                            <a-button type="primary" icon="plus" @click="addBalancer()" style="margin-bottom: 10px;">
-                                {{ i18n "pages.xray.balancer.addBalancer"}}
-                            </a-button>
-                            <a-table :columns="balancerColumns" bordered v-if="balancersData.length>0"
-                                     :row-key="r => r.key"
-                                     :data-source="balancersData"
-                                     :scroll="isMobile ? {} : { x: 200 }"
+                        <a-tab-pane class="xray-table-pane" force-render="true" key="tpl-balancer"
+                                    tab='{{ i18n "pages.xray.Balancers" }}'>
+                            <div class="xray-table-actions">
+                                <a-button @click="addBalancer()" icon="plus" type="primary">{{ i18n "pages.xray.balancer.addBalancer" }}</a-button>
+                            </div>
+                            <a-table :columns="balancerColumns" :data-source="balancersData" :indent-size="0" class="xray-data-table"
                                      :pagination="false"
-                                     :indent-size="0"
-                                     :style="isMobile ? 'padding: 5px 0' : 'margin-left: 1px;'">
+                                     :row-key="r => r.key"
+                                     :scroll="{ x: isMobile ? 480 : 200 }"
+                                     bordered
+                                     v-if="balancersData.length>0">
                                 <template slot="action" slot-scope="text, balancer, index">
                                     [[ index+1 ]]
                                     <a-dropdown :trigger="['click']">
-                                        <a-icon @click="e => e.preventDefault()" type="more"
-                                                style="font-size: 16px; text-decoration: bold;"></a-icon>
-                                        <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
+                                        <a-icon @click="e => e.preventDefault()"
+                                                style="font-size: 16px; text-decoration: bold;"
+                                                type="more"></a-icon>
+                                        <a-menu :theme="themeSwitcher.currentTheme" slot="overlay">
                                             <a-menu-item @click="editBalancer(index)">
                                                 <a-icon type="edit"></a-icon>
                                                 {{ i18n "edit" }}
                                             </a-menu-item>
                                             <a-menu-item @click="deleteBalancer(index)">
-                          <span style="color: #FF4D4F">
-                            <a-icon type="delete"></a-icon> {{ i18n "delete"}}
+                          <span style="color: var(--ui-danger)">
+                            <a-icon type="delete"></a-icon> {{ i18n "delete" }}
                           </span>
                                             </a-menu-item>
                                         </a-menu>
                                     </a-dropdown>
                                 </template>
                                 <template slot="strategy" slot-scope="text, balancer, index">
-                                    <a-tag style="margin:0;" v-if="balancer.strategy=='random'" color="purple">Random
-                                    </a-tag>
-                                    <a-tag style="margin:0;" v-if="balancer.strategy=='roundRobin'" color="green">Round
+                                    <a-tag color="purple" style="margin:0;" v-if="balancer.strategy=='random'">Random</a-tag>
+                                    <a-tag color="green" style="margin:0;" v-if="balancer.strategy=='roundRobin'">Round
                                         Robin
                                     </a-tag>
-                                    <a-tag style="margin:0;" v-if="balancer.strategy=='leastLoad'" color="green">Least
+                                    <a-tag color="green" style="margin:0;" v-if="balancer.strategy=='leastLoad'">Least
                                         Load
                                     </a-tag>
-                                    <a-tag style="margin:0;" v-if="balancer.strategy=='leastPing'" color="green">Least
+                                    <a-tag color="green" style="margin:0;" v-if="balancer.strategy=='leastPing'">Least
                                         Ping
                                     </a-tag>
                                 </template>
                                 <template slot="selector" slot-scope="text, balancer, index">
-                                    <a-tag class="info-large-tag" style="margin:1;" v-for="sel in balancer.selector">[[
-                                        sel ]]
-                                    </a-tag>
+                                    <a-tag class="info-large-tag" style="margin:1;" v-for="sel in balancer.selector">[[ sel ]]</a-tag>
                                 </template>
                             </a-table>
                             <a-radio-group
-                                    v-if="observatoryEnable || burstObservatoryEnable"
-                                    v-model="obsSettings"
+                                    :size="isMobile ? 'small' : ''"
                                     @change="changeObsCode"
                                     button-style="solid"
                                     style="margin: 10px 0;"
-                                    :size="isMobile ? 'small' : ''">
-                                <a-radio-button value="observatory" v-if="observatoryEnable">Observatory
+                                    v-if="observatoryEnable || burstObservatoryEnable"
+                                    v-model="obsSettings">
+                                <a-radio-button v-if="observatoryEnable" value="observatory">Observatory
                                 </a-radio-button>
-                                <a-radio-button value="burstObservatory" v-if="burstObservatoryEnable">Burst
+                                <a-radio-button v-if="burstObservatoryEnable" value="burstObservatory">Burst
                                     Observatory
                                 </a-radio-button>
                             </a-radio-group>
-                            <textarea style="position:absolute; left: -800px;" id="obsSetting"></textarea>
+                            <textarea id="obsSetting" style="position:absolute; left: -800px;"></textarea>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-dns" tab='DNS' style="padding-top: 20px;" force-render="true">
-                            <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.enable" }}'
-                                               desc='{{ i18n "pages.xray.dns.enableDesc" }}'
-                                               v-model="enableDNS"></setting-list-item>
+                        <a-tab-pane class="xray-table-pane" force-render="true" key="tpl-dns" tab='{{ i18n "pages.xray.dns.title" }}'>
+                            <setting-list-item desc='{{ i18n "pages.xray.dns.enableDesc" }}'
+                                title='{{ i18n "pages.xray.dns.enable" }}'
+                                type="switch"
+                                v-model="enableDNS"></setting-list-item>
                             <template v-if="enableDNS">
-                                <setting-list-item style="padding: 10px 20px" type="text"
-                                                   title='{{ i18n "pages.xray.dns.tag" }}'
-                                                   desc='{{ i18n "pages.xray.dns.tagDesc" }}'
-                                                   v-model="dnsTag"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.dns.tagDesc" }}' style="padding: 10px 20px"
+                                    title='{{ i18n "pages.xray.dns.tag" }}'
+                                    type="text"
+                                    v-model="dnsTag"></setting-list-item>
                                 <a-list-item style="padding: 10px 20px">
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.xray.dns.strategy" }}'
-                                                              description='{{ i18n "pages.xray.dns.strategyDesc" }}'/>
+                                            <a-list-item-meta description='{{ i18n "pages.xray.dns.strategyDesc" }}'
+                                                title='{{ i18n "pages.xray.dns.strategy" }}'/>
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
-                                            <a-select v-model="dnsStrategy" style="width: 100%"
-                                                      :dropdown-class-name="themeSwitcher.currentTheme">
-                                                <a-select-option :value="l" :label="l"
-                                                                 v-for="l in ['UseSystem', 'UseIP', 'UseIPv4', 'UseIPv6']">
+                                            <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                      style="width: 100%"
+                                                      v-model="dnsStrategy">
+                                                <a-select-option :label="l" :value="l"
+                                                    v-for="l in ['UseSystem', 'UseIP', 'UseIPv4', 'UseIPv6']">
                                                     [[ l ]]
                                                 </a-select-option>
                                             </a-select>
                                         </a-col>
                                     </a-row>
                                 </a-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.disableCache" }}'
-                                                   desc='{{ i18n "pages.xray.dns.disableCacheDesc" }}'
-                                                   v-model="dnsDisableCache"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.disableFallback" }}'
-                                                   desc='{{ i18n "pages.xray.dns.disableFallbackDesc" }}'
-                                                   v-model="dnsDisableFallback"></setting-list-item>
-                                <setting-list-item type="switch"
-                                                   title='{{ i18n "pages.xray.dns.disableFallbackIfMatch" }}'
-                                                   desc='{{ i18n "pages.xray.dns.disableFallbackIfMatchDesc" }}'
-                                                   v-model="dnsDisableFallbackIfMatch"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.useSystemHosts" }}'
-                                                   desc='{{ i18n "pages.xray.dns.useSystemHostsDesc" }}'
-                                                   v-model="dnsUseSystemHosts"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.dns.disableCacheDesc" }}'
+                                    title='{{ i18n "pages.xray.dns.disableCache" }}'
+                                    type="switch"
+                                    v-model="dnsDisableCache"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.dns.disableFallbackDesc" }}'
+                                    title='{{ i18n "pages.xray.dns.disableFallback" }}'
+                                    type="switch"
+                                    v-model="dnsDisableFallback"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.dns.disableFallbackIfMatchDesc" }}'
+                                    title='{{ i18n "pages.xray.dns.disableFallbackIfMatch" }}'
+                                    type="switch"
+                                    v-model="dnsDisableFallbackIfMatch"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.dns.useSystemHostsDesc" }}'
+                                    title='{{ i18n "pages.xray.dns.useSystemHosts" }}'
+                                    type="switch"
+                                    v-model="dnsUseSystemHosts"></setting-list-item>
+                                <a-collapse :style="{ margin: '10px 20px' }">
+                                    <a-collapse-panel header='{{ i18n "pages.xray.dns.script" }}'>
+                                        <p style="color: var(--ui-text-muted); font-size: 13px; margin-bottom: 8px;">{{ i18n "pages.xray.dns.scriptDesc" }}</p>
+                                        <a-textarea :rows="5" placeholder="function dns(ctx) ... end" v-model="dnsScript"></a-textarea>
+                                    </a-collapse-panel>
+                                </a-collapse>
                                 <a-divider>DNS</a-divider>
-                                <a-button type="primary" icon="plus" @click="addDNSServer()"
-                                          style="margin-bottom: 10px;">{{ i18n
-                                    "pages.xray.dns.add" }}
-                                </a-button>
-                                <a-table :columns="dnsColumns" bordered v-if="dnsServers.length>0" :row-key="r => r.key"
-                                         :data-source="dnsServers" :scroll="isMobile ? {} : { x: 200 }"
-                                         :pagination="false" :indent-size="0"
-                                         :style="isMobile ? 'padding: 5px 0' : 'margin-left: 1px;'">
+                                <a-button @click="addDNSServer()" class="xray-section-action" icon="plus"
+                                          type="primary">{{ i18n "pages.xray.dns.add" }}</a-button>
+                                <a-table :columns="dnsColumns" :data-source="dnsServers" :indent-size="0" class="xray-data-table"
+                                         :pagination="false"
+                                         :row-key="r => r.key" :scroll="{ x: isMobile ? 620 : 200 }" bordered
+                                         v-if="dnsServers.length>0">
                                     <template slot="action" slot-scope="text,dns,index">
                                         [[ index+1 ]]
                                         <a-dropdown :trigger="['click']">
-                                            <a-icon @click="e => e.preventDefault()" type="more"
-                                                    style="font-size: 16px; text-decoration: bold;"></a-icon>
-                                            <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
+                                            <a-icon @click="e => e.preventDefault()"
+                                                    style="font-size: 16px; text-decoration: bold;"
+                                                    type="more"></a-icon>
+                                            <a-menu :theme="themeSwitcher.currentTheme" slot="overlay">
                                                 <a-menu-item @click="editDNSServer(index)">
                                                     <a-icon type="edit"></a-icon>
                                                     {{ i18n "edit" }}
                                                 </a-menu-item>
                                                 <a-menu-item @click="deleteDNSServer(index)">
-                                        <span style="color: #FF4D4F">
-                                            <a-icon type="delete"></a-icon> {{ i18n "delete"}}
+                                        <span style="color: var(--ui-danger)">
+                                            <a-icon type="delete"></a-icon> {{ i18n "delete" }}
                                         </span>
                                                 </a-menu-item>
                                             </a-menu>
@@ -870,29 +1120,29 @@
                                         <span v-if="typeof dns == 'object'">[[ dns.expectIPs.join(",") ]]</span>
                                     </template>
                                 </a-table>
-                                <a-divider>Fake DNS</a-divider>
-                                <a-button type="primary" icon="plus" @click="addFakedns()" style="margin-bottom: 10px;">
-                                    {{ i18n
-                                    "pages.xray.fakedns.add" }}
+                                <a-divider>{{ i18n "pages.xray.fakedns.title" }}</a-divider>
+                                <a-button @click="addFakedns()" class="xray-section-action" icon="plus" type="primary">
+                                    {{ i18n "pages.xray.fakedns.add" }}
                                 </a-button>
-                                <a-table :columns="fakednsColumns" bordered v-if="fakeDns && fakeDns.length>0"
-                                         :row-key="r => r.key"
-                                         :data-source="fakeDns" :scroll="isMobile ? {} : { x: 200 }" :pagination="false"
-                                         :indent-size="0"
-                                         :style="isMobile ? 'padding: 5px 0' : 'margin-left: 1px;'">
+                                <a-table :columns="fakednsColumns" :data-source="fakeDns" :indent-size="0" class="xray-data-table"
+                                         :pagination="false"
+                                         :row-key="r => r.key" :scroll="{ x: isMobile ? 480 : 200 }"
+                                         bordered
+                                         v-if="fakeDns && fakeDns.length>0">
                                     <template slot="action" slot-scope="text,fakedns,index">
                                         [[ index+1 ]]
                                         <a-dropdown :trigger="['click']">
-                                            <a-icon @click="e => e.preventDefault()" type="more"
-                                                    style="font-size: 16px; text-decoration: bold;"></a-icon>
-                                            <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
+                                            <a-icon @click="e => e.preventDefault()"
+                                                    style="font-size: 16px; text-decoration: bold;"
+                                                    type="more"></a-icon>
+                                            <a-menu :theme="themeSwitcher.currentTheme" slot="overlay">
                                                 <a-menu-item @click="editFakedns(index)">
                                                     <a-icon type="edit"></a-icon>
                                                     {{ i18n "edit" }}
                                                 </a-menu-item>
                                                 <a-menu-item @click="deleteFakedns(index)">
-                                        <span style="color: #FF4D4F">
-                                            <a-icon type="delete"></a-icon> {{ i18n "delete"}}
+                                        <span style="color: var(--ui-danger)">
+                                            <a-icon type="delete"></a-icon> {{ i18n "delete" }}
                                         </span>
                                                 </a-menu-item>
                                             </a-menu>
@@ -901,41 +1151,44 @@
                                 </a-table>
                             </template>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-tunnel" tab='Tunnel' style="padding-top: 20px;" force-render="true">
-                            <setting-list-item type="switch" title='{{ i18n "pages.xray.tunnel.enable" }}'
-                                               desc='{{ i18n "pages.xray.tunnel.enableDesc" }}'
-                                               v-model="enableTunnel"></setting-list-item>
+                        <a-tab-pane force-render="true" key="tpl-tunnel" tab='{{ i18n "pages.xray.tunnel.title" }}'>
+                            <setting-list-item desc='{{ i18n "pages.xray.tunnel.enableDesc" }}'
+                                title='{{ i18n "pages.xray.tunnel.enable" }}'
+                                type="switch"
+                                v-model="enableTunnel"></setting-list-item>
                             <template v-if="enableTunnel">
-                                <setting-list-item style="padding: 10px 20px" type="text"
-                                                   title='{{ i18n "pages.xray.tunnel.ip" }}'
-                                                   desc='{{ i18n "pages.xray.tunnel.serverIp" }}'
-                                                   v-model="serverIP"></setting-list-item>
-                                <setting-list-item style="padding: 10px 20px" type="text"
-                                                   title='{{ i18n "pages.xray.tunnel.port" }}'
-                                                   desc='{{ i18n "pages.xray.tunnel.serverPort" }}'
-                                                   v-model="serverPort"></setting-list-item>
-                                <setting-list-item style="padding: 10px 20px" type="text"
-                                                   title='{{ i18n "pages.xray.tunnel.user" }}'
-                                                   desc='{{ i18n "pages.xray.tunnel.serverUser" }}'
-                                                   v-model="serverUser"></setting-list-item>
-                                <setting-list-item style="padding: 10px 20px" type="text"
-                                                   title='{{ i18n "pages.xray.tunnel.password" }}'
-                                                   desc='{{ i18n "pages.xray.tunnel.serverPass" }}'
-                                                   v-model="serverPass"></setting-list-item>
-                                <a-space direction="horizontal" style="padding: 0 20px; margin-top: 4px;">
-                                    <a-button type="primary" icon="plus" @click="applyTunnel()">{{ i18n
-                                        "pages.xray.tunnel.apply" }}
-                                    </a-button>
+                                <setting-list-item desc='{{ i18n "pages.xray.tunnel.serverIp" }}'
+                                    style="padding: 10px 20px"
+                                    title='{{ i18n "pages.xray.tunnel.ip" }}'
+                                    type="text"
+                                    v-model="serverIP"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.tunnel.serverPort" }}'
+                                    style="padding: 10px 20px"
+                                    title='{{ i18n "pages.xray.tunnel.port" }}'
+                                    type="text"
+                                    v-model="serverPort"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.tunnel.serverUser" }}'
+                                    style="padding: 10px 20px"
+                                    title='{{ i18n "pages.xray.tunnel.user" }}'
+                                    type="text"
+                                    v-model="serverUser"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.xray.tunnel.serverPass" }}'
+                                    style="padding: 10px 20px"
+                                    title='{{ i18n "pages.xray.tunnel.password" }}'
+                                    type="text"
+                                    v-model="serverPass"></setting-list-item>
+                                <a-space direction="horizontal" style="padding: 0 20px; margin-top: 4px; margin-bottom: 12px;">
+                                    <a-button @click="applyTunnel()" icon="plus" type="primary">{{ i18n "pages.xray.tunnel.apply" }}</a-button>
                                 </a-space>
                             </template>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-advanced" tab='{{ i18n "pages.xray.advancedTemplate"}}'
-                                    style="padding-top: 20px;" force-render="true">
-                            <a-list-item-meta title='{{ i18n "pages.xray.Template"}}'
-                                              description='{{ i18n "pages.xray.TemplateDesc"}}'></a-list-item-meta>
-                            <a-radio-group v-model="advSettings" @change="changeCode" button-style="solid"
-                                           style="margin: 10px 0;" :size="isMobile ? 'small' : ''">
-                                <a-radio-button value="xraySetting">{{ i18n "pages.xray.completeTemplate"}}
+                        <a-tab-pane class="xray-advanced-pane" force-render="true" key="tpl-advanced"
+                                    tab='{{ i18n "pages.xray.advancedTemplate" }}'>
+                            <a-list-item-meta description='{{ i18n "pages.xray.TemplateDesc" }}'
+                                title='{{ i18n "pages.xray.Template" }}'></a-list-item-meta>
+                            <a-radio-group :size="isMobile ? 'small' : ''" @change="changeCode" button-style="solid"
+                                class="xray-advanced-modes" v-model="advSettings">
+                                <a-radio-button value="xraySetting">{{ i18n "pages.xray.completeTemplate" }}
                                 </a-radio-button>
                                 <a-radio-button value="inboundSettings">{{ i18n "pages.xray.Inbounds" }}
                                 </a-radio-button>
@@ -944,73 +1197,418 @@
                                 <a-radio-button value="routingRuleSettings">{{ i18n "pages.xray.Routings" }}
                                 </a-radio-button>
                             </a-radio-group>
-                            <textarea style="position:absolute; left: -800px;" id="xraySetting"></textarea>
+                            <textarea id="xraySetting" style="position:absolute; left: -800px;"></textarea>
                         </a-tab-pane>
                     </a-tabs>
                 </a-space>
             </a-spin>
         </a-layout-content>
     </a-layout>
+    <a-modal :class="themeSwitcher.currentTheme" :closable="true" :footer="null" :width="1360" wrap-class-name="panel-modal panel-modal-xxl metrics-modal-wide"
+             v-model="metricsModal.visible" @cancel="stopMetricsAutoRefresh">
+        <template slot="title">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding-right: 24px; flex-wrap: wrap; gap: 8px;">
+                <span style="font-weight: 700; font-size: 16px;">
+                    <a-icon type="dashboard" style="color: var(--ui-primary); margin-right: 8px; font-size: 18px;"></a-icon>
+                    [[ isMobile ? '{{ i18n "pages.xray.metrics.modalTitleMobile" }}' : '{{ i18n "pages.xray.metrics.modalTitle" }}' ]]
+                </span>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <a-tag :color="metricsModal.data && metricsModal.data.enabled ? 'green' : 'red'">
+                        <a-badge :status="metricsModal.autoRefresh ? 'processing' : 'default'"></a-badge>
+                        [[ metricsModal.data && metricsModal.data.enabled ? (isMobile ? '{{ i18n "pages.xray.metrics.statusLiveMobile" }}' : '{{ i18n "pages.xray.metrics.statusLive" }}') : '{{ i18n "pages.xray.metrics.statusOffline" }}' ]]
+                    </a-tag>
+                    <a-button size="small" icon="sync" :spin="metricsModal.loading" type="primary" @click="fetchXrayMetrics">{{ i18n "pages.xray.metrics.syncBtn" }}</a-button>
+                </div>
+            </div>
+        </template>
+        <a-spin :spinning="metricsModal.loading && !metricsModal.data">
+            <template v-if="metricsModal.error">
+                <a-alert :message="metricsModal.error" type="warning" show-icon style="margin-bottom: 14px;"></a-alert>
+            </template>
+
+            <a-tabs default-active-key="overview" size="small">
+                <!-- Tab 1: Telemetry Overview & Gauges -->
+                <a-tab-pane key="overview" style="padding-top: 14px;">
+                    <span slot="tab"><a-icon type="dashboard" style="margin-right: 6px;"></a-icon>{{ i18n "pages.xray.metrics.tabOverview" }}</span>
+                    <a-row :gutter="[12, 12]" style="margin-bottom: 18px;">
+                        <a-col :xs="12" :sm="12" :lg="6">
+                            <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 12px 10px; text-align: center; box-shadow: var(--ui-shadow-sm);">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--ui-text-muted); font-weight: 600;">
+                                    <a-icon type="database" style="color: var(--ui-primary);"></a-icon>
+                                    {{ i18n "pages.xray.metrics.allocMem" }}
+                                </div>
+                                <div style="font-size: 18px; font-weight: 700; color: var(--ui-primary); margin: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    [[ formatMetricsBytes(getMetricsVal('allocBytes')) ]]
+                                </div>
+                                <a-progress :percent="getMemUsagePercent()" size="small" :stroke-color="'var(--ui-primary)'" :show-info="false"></a-progress>
+                                <div style="font-size: 11px; color: var(--ui-text-muted); margin-top: 6px;">{{ i18n "pages.xray.metrics.totalSys" }}: [[ formatMetricsBytes(getMetricsVal('sysBytes')) ]]</div>
+                            </div>
+                        </a-col>
+                        <a-col :xs="12" :sm="12" :lg="6">
+                            <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 12px 10px; text-align: center; box-shadow: var(--ui-shadow-sm);">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--ui-text-muted); font-weight: 600;">
+                                    <a-icon type="appstore" style="color: var(--ui-success);"></a-icon>
+                                    {{ i18n "pages.xray.metrics.heapAlloc" }}
+                                </div>
+                                <div style="font-size: 18px; font-weight: 700; color: var(--ui-success); margin: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    [[ formatMetricsBytes(getMetricsVal('heapAlloc')) ]]
+                                </div>
+                                <a-progress :percent="getHeapUsagePercent()" size="small" :stroke-color="'var(--ui-success)'" :show-info="false"></a-progress>
+                                <div style="font-size: 11px; color: var(--ui-text-muted); margin-top: 6px;">{{ i18n "pages.xray.metrics.heapSys" }}: [[ formatMetricsBytes(getMetricsVal('heapSys')) ]]</div>
+                            </div>
+                        </a-col>
+                        <a-col :xs="12" :sm="12" :lg="6">
+                            <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 12px 10px; text-align: center; box-shadow: var(--ui-shadow-sm);">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--ui-text-muted); font-weight: 600;">
+                                    <a-icon type="branches" style="color: #8b5cf6;"></a-icon>
+                                    {{ i18n "pages.xray.metrics.goroutines" }}
+                                </div>
+                                <div style="font-size: 18px; font-weight: 700; color: #8b5cf6; margin: 6px 0;">
+                                    [[ getMetricsVal('goroutines') || 0 ]]
+                                </div>
+                                <div style="font-size: 11px; color: var(--ui-text-muted); margin-top: 6px;">{{ i18n "pages.xray.metrics.activeWorkers" }}</div>
+                            </div>
+                        </a-col>
+                        <a-col :xs="12" :sm="12" :lg="6">
+                            <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 12px 10px; text-align: center; box-shadow: var(--ui-shadow-sm);">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--ui-text-muted); font-weight: 600;">
+                                    <a-icon type="sync" style="color: var(--ui-warning);"></a-icon>
+                                    {{ i18n "pages.xray.metrics.gcObjects" }}
+                                </div>
+                                <div style="font-size: 18px; font-weight: 700; color: var(--ui-warning); margin: 6px 0;">
+                                    [[ getMetricsVal('numGC') || 0 ]]
+                                </div>
+                                <div style="font-size: 11px; color: var(--ui-text-muted); margin-top: 6px;">{{ i18n "pages.xray.metrics.objects" }}: [[ getMetricsVal('heapObjects') || 0 ]]</div>
+                            </div>
+                        </a-col>
+                    </a-row>
+
+                    <!-- Auto Refresh Bar -->
+                    <div style="display: flex; align-items: center; justify-content: space-between; background: var(--ui-surface-muted); padding: 10px 16px; border-radius: var(--ui-radius); margin-bottom: 12px; border: 1px solid var(--ui-border);">
+                        <span><a-icon type="clock-circle" style="margin-right: 6px; color: var(--ui-primary);"></a-icon> {{ i18n "pages.xray.metrics.autoStream" }}</span>
+                        <a-switch size="small" v-model="metricsModal.autoRefresh" @change="toggleMetricsAutoRefresh"></a-switch>
+                    </div>
+                </a-tab-pane>
+
+                <!-- Tab 2: Realtime SVG Sparkline Charts -->
+                <a-tab-pane key="charts" style="padding-top: 14px;">
+                    <span slot="tab"><a-icon type="area-chart" style="margin-right: 6px;"></a-icon>{{ i18n "pages.xray.metrics.tabCharts" }}</span>
+                    <div style="margin-bottom: 16px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <strong><a-icon type="area-chart" style="color: var(--ui-primary); margin-right: 6px;"></a-icon> {{ i18n "pages.xray.metrics.memTrend" }}</strong>
+                            <span style="font-size: 12px; color: var(--ui-primary); font-weight: 600;">{{ i18n "pages.xray.metrics.latest" }}: [[ formatMetricsBytes(getMetricsVal('allocBytes')) ]]</span>
+                        </div>
+                        <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 10px; height: 170px; position: relative;">
+                            <svg width="100%" height="100%" viewBox="0 0 1300 150" preserveAspectRatio="none">
+                                <defs>
+                                    <linearGradient id="memGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="var(--ui-primary)" stop-opacity="0.35"/>
+                                        <stop offset="100%" stop-color="var(--ui-primary)" stop-opacity="0.0"/>
+                                    </linearGradient>
+                                </defs>
+                                <path :d="getSvgAreaPath(metricsModal.history.alloc, 1300, 150)" fill="url(#memGradient)"/>
+                                <path :d="getSvgPath(metricsModal.history.alloc, 1300, 150)" fill="none" stroke="var(--ui-primary)" stroke-width="2.5"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <strong><a-icon type="branches" style="color: #8b5cf6; margin-right: 6px;"></a-icon> {{ i18n "pages.xray.metrics.goroutinesTrend" }}</strong>
+                            <span style="font-size: 12px; color: #8b5cf6; font-weight: 600;">{{ i18n "pages.xray.metrics.threads" }}: [[ getMetricsVal('goroutines') ]]</span>
+                        </div>
+                        <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 10px; height: 170px; position: relative;">
+                            <svg width="100%" height="100%" viewBox="0 0 1300 150" preserveAspectRatio="none">
+                                <defs>
+                                    <linearGradient id="goGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.35"/>
+                                        <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.0"/>
+                                    </linearGradient>
+                                </defs>
+                                <path :d="getSvgAreaPath(metricsModal.history.goroutines, 1300, 150)" fill="url(#goGradient)"/>
+                                <path :d="getSvgPath(metricsModal.history.goroutines, 1300, 150)" fill="none" stroke="#8b5cf6" stroke-width="2.5"/>
+                            </svg>
+                        </div>
+                    </div>
+                </a-tab-pane>
+
+                <!-- Tab 3: Traffic Stats -->
+                <a-tab-pane key="traffic" style="padding-top: 14px;">
+                    <span slot="tab"><a-icon type="swap" style="margin-right: 6px;"></a-icon>{{ i18n "pages.xray.metrics.tabStats" }}</span>
+                    <div v-if="hasStatsTraffic()">
+                        <div class="telemetry-stats-toolbar">
+                            <div style="flex: 1; min-width: 200px; max-width: 360px;">
+                                <a-input placeholder='{{ i18n "pages.xray.metrics.filterPlaceholder" }}' v-model="metricsModal.statsFilterKeyword" allow-clear size="small"></a-input>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <a-radio-group v-model="metricsModal.statsCategory" size="small" button-style="solid">
+                                    <a-radio-button value="all">All</a-radio-button>
+                                    <a-radio-button value="inbound">Inbound</a-radio-button>
+                                    <a-radio-button value="outbound">Outbound</a-radio-button>
+                                    <a-radio-button value="user">User</a-radio-button>
+                                    <a-radio-button value="other">Other</a-radio-button>
+                                </a-radio-group>
+                                <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ui-text-muted); margin-left: 4px;">
+                                    <span>Raw Keys:</span>
+                                    <a-switch size="small" v-model="metricsModal.showRawKeys"></a-switch>
+                                </div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+                            <a-tag color="green" style="margin: 0;">
+                                <a-icon type="arrow-down" style="margin-right: 4px;"></a-icon>Down Total: [[ formatMetricsBytes(getTotalTraffic('downlink')) ]]
+                            </a-tag>
+                            <a-tag color="blue" style="margin: 0;">
+                                <a-icon type="arrow-up" style="margin-right: 4px;"></a-icon>Up Total: [[ formatMetricsBytes(getTotalTraffic('uplink')) ]]
+                            </a-tag>
+                            <a-tag v-if="getTotalTraffic('other') > 0" style="margin: 0;">
+                                <a-icon type="swap" style="margin-right: 4px;"></a-icon>Other Total: [[ formatMetricsBytes(getTotalTraffic('other')) ]]
+                            </a-tag>
+                            <a-tag style="margin: 0;">
+                                <a-icon type="bars" style="margin-right: 4px;"></a-icon>Items: [[ getParsedStatsTraffic().length ]]
+                            </a-tag>
+                        </div>
+                        <a-row :gutter="[10, 10]" v-if="getParsedStatsTraffic().length > 0">
+                            <a-col :xs="24" :sm="12" v-for="item in getParsedStatsTraffic()" :key="item.raw">
+                                <div class="telemetry-parsed-stat-item">
+                                    <div class="telemetry-stat-left">
+                                        <div class="telemetry-stat-tags">
+                                            <a-tag :color="item.categoryColor" class="telemetry-category-tag">
+                                                <a-icon :type="item.category === 'inbound' ? 'login' : (item.category === 'outbound' ? 'logout' : (item.category === 'user' ? 'user' : 'appstore'))" style="margin-right: 3px; font-size: 10px;"></a-icon>[[ item.categoryLabel ]]
+                                            </a-tag>
+                                            <span :class="item.isDownlink ? 'telemetry-badge-down' : (item.isUplink ? 'telemetry-badge-up' : 'telemetry-badge-neutral')">
+                                                <a-icon :type="item.isDownlink ? 'arrow-down' : (item.isUplink ? 'arrow-up' : 'swap')"></a-icon>
+                                                [[ item.directionLabel ]]
+                                            </span>
+                                        </div>
+                                        <div class="telemetry-stat-target" :title="item.raw">[[ item.target ]]</div>
+                                        <div class="telemetry-stat-raw-key" v-if="metricsModal.showRawKeys">[[ item.raw ]]</div>
+                                    </div>
+                                    <div class="telemetry-stat-right">
+                                        <div class="telemetry-stat-bytes" :class="{'down-bytes': item.isDownlink, 'up-bytes': item.isUplink}">
+                                            [[ formatMetricsBytes(item.value) ]]
+                                        </div>
+                                    </div>
+                                </div>
+                            </a-col>
+                        </a-row>
+                        <a-empty v-else description="No matching traffic statistics found"></a-empty>
+                    </div>
+                    <a-empty v-else description='{{ i18n "pages.xray.metrics.noStatsDesc" }}'></a-empty>
+                </a-tab-pane>
+
+                <!-- Tab 4: Clean Inspector -->
+                <a-tab-pane key="clean" style="padding-top: 14px;">
+                    <span slot="tab"><a-icon type="appstore" style="margin-right: 6px;"></a-icon>Clean Inspector</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+                        <div style="flex: 1; min-width: 240px; max-width: 440px;">
+                            <a-input placeholder='{{ i18n "pages.xray.metrics.filterPlaceholder" }}' v-model="metricsModal.filterKeyword" allow-clear></a-input>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 13px; color: var(--ui-text-muted);">Watch:</span>
+                            <a-switch v-model="metricsModal.autoRefresh" @change="toggleMetricsAutoRefresh"></a-switch>
+                            <a-tag :color="metricsModal.autoRefresh ? 'green' : 'orange'">[[ metricsModal.autoRefresh ? 'Watching' : 'Paused' ]]</a-tag>
+                        </div>
+                    </div>
+                    <!-- Categorized Clean View -->
+                    <a-collapse :default-active-key="['runtime', 'memstats', 'traffic']" :bordered="false">
+                        <a-collapse-panel key="runtime">
+                            <template slot="header">
+                                <a-icon type="branches" style="color: #8b5cf6; margin-right: 6px;"></a-icon>Runtime & Goroutines
+                            </template>
+                            <div class="telemetry-grid telemetry-grid-3">
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="branches" style="color: #8b5cf6; font-size: 15px;"></a-icon>
+                                        <span>Goroutines</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: #8b5cf6;">
+                                        [[ Number(getMetricsVal('goroutines') || 0).toLocaleString() ]]
+                                    </div>
+                                </div>
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="sync" style="color: #f59e0b; font-size: 15px;"></a-icon>
+                                        <span>GC Cycles</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: #f59e0b;">
+                                        [[ Number(getMetricsVal('numGC') || 0).toLocaleString() ]]
+                                    </div>
+                                </div>
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="appstore" style="color: #10b981; font-size: 15px;"></a-icon>
+                                        <span>Heap Objects</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: #10b981;">
+                                        [[ Number(getMetricsVal('heapObjects') || 0).toLocaleString() ]]
+                                    </div>
+                                </div>
+                            </div>
+                        </a-collapse-panel>
+                        <a-collapse-panel key="memstats">
+                            <template slot="header">
+                                <a-icon type="database" style="color: var(--ui-primary); margin-right: 6px;"></a-icon>Memory Overview
+                            </template>
+                            <div class="telemetry-grid telemetry-grid-2">
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="database" style="color: var(--ui-primary); font-size: 15px;"></a-icon>
+                                        <span>Allocated Memory</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: var(--ui-primary);">
+                                        [[ formatMetricsBytes(getMetricsVal('allocBytes')) ]]
+                                    </div>
+                                </div>
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="dashboard" style="color: #06b6d4; font-size: 15px;"></a-icon>
+                                        <span>System Memory</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: #06b6d4;">
+                                        [[ formatMetricsBytes(getMetricsVal('sysBytes')) ]]
+                                    </div>
+                                </div>
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="inbox" style="color: #10b981; font-size: 15px;"></a-icon>
+                                        <span>Heap Allocated</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: #10b981;">
+                                        [[ formatMetricsBytes(getMetricsVal('heapAlloc')) ]]
+                                    </div>
+                                </div>
+                                <div class="telemetry-stat-card">
+                                    <div class="telemetry-stat-header">
+                                        <a-icon type="cloud" style="color: #8b5cf6; font-size: 15px;"></a-icon>
+                                        <span>Heap System</span>
+                                    </div>
+                                    <div class="telemetry-stat-value" style="color: #8b5cf6;">
+                                        [[ formatMetricsBytes(getMetricsVal('heapSys')) ]]
+                                    </div>
+                                </div>
+                            </div>
+                        </a-collapse-panel>
+                        <a-collapse-panel key="traffic" v-if="hasStatsTraffic()">
+                            <template slot="header">
+                                <a-icon type="swap" style="color: #10b981; margin-right: 6px;"></a-icon>Traffic Counters
+                            </template>
+                            <div style="max-height: 280px; overflow-y: auto; padding-right: 2px;">
+                                <div class="telemetry-clean-traffic-list" v-if="getParsedFilteredStatsTraffic().length > 0">
+                                    <div class="telemetry-clean-traffic-row" v-for="item in getParsedFilteredStatsTraffic()" :key="item.raw">
+                                        <div class="telemetry-clean-traffic-left">
+                                            <a-tag :color="item.categoryColor" style="margin-right: 6px; font-size: 11px; padding: 0 6px; line-height: 20px; font-weight: 600;">
+                                                <a-icon :type="item.category === 'inbound' ? 'login' : (item.category === 'outbound' ? 'logout' : (item.category === 'user' ? 'user' : 'appstore'))" style="margin-right: 3px; font-size: 10px;"></a-icon>[[ item.categoryLabel ]]
+                                            </a-tag>
+                                            <span class="telemetry-clean-traffic-target" :title="item.raw">[[ item.target ]]</span>
+                                            <span :class="item.isDownlink ? 'telemetry-arrow-down' : (item.isUplink ? 'telemetry-arrow-up' : 'telemetry-arrow-neutral')" style="margin-left: 6px; font-size: 11px; font-weight: 600;">
+                                                <a-icon :type="item.isDownlink ? 'arrow-down' : (item.isUplink ? 'arrow-up' : 'swap')"></a-icon>
+                                                [[ item.directionLabel ]]
+                                            </span>
+                                        </div>
+                                        <div class="telemetry-clean-traffic-val" :class="{'down-val': item.isDownlink, 'up-val': item.isUplink}">
+                                            [[ formatMetricsBytes(item.value) ]]
+                                        </div>
+                                    </div>
+                                </div>
+                                <a-empty v-else description='{{ i18n "pages.xray.metrics.noData" }}'></a-empty>
+                            </div>
+                        </a-collapse-panel>
+                        <a-collapse-panel key="parsedTree">
+                            <template slot="header">
+                                <a-icon type="folder-open" style="color: #f59e0b; margin-right: 6px;"></a-icon>Structured Data Tree
+                            </template>
+                            <div class="client-table-odd-row" style="border-radius: var(--ui-radius); padding: 10px; font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow-y: auto; font-size: 11px;">
+                                [[ getCleanFormattedJson() ]]
+                            </div>
+                        </a-collapse-panel>
+                    </a-collapse>
+                </a-tab-pane>
+
+                <!-- Tab 5: Raw Inspector & Watch -->
+                <a-tab-pane key="raw" style="padding-top: 14px;">
+                    <span slot="tab"><a-icon type="code" style="margin-right: 6px;"></a-icon>Raw Inspector & Watch</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
+                        <div style="flex: 1; min-width: 240px; max-width: 440px;">
+                            <a-input placeholder='{{ i18n "pages.xray.metrics.filterPlaceholder" }}' v-model="metricsModal.filterKeyword" allow-clear></a-input>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <a-button @click="metricsModal.showFormattedJson = !metricsModal.showFormattedJson">
+                                [[ metricsModal.showFormattedJson ? 'Show Raw String' : 'Format JSON' ]]
+                            </a-button>
+                            <a-button icon="snippets" id="copy-metrics-btn" @click="copyToClipboard('copy-metrics-btn', getFilteredRawMetrics())">
+                                {{ i18n "pages.xray.metrics.copyRaw" }}
+                            </a-button>
+                            <span style="font-size: 13px; color: var(--ui-text-muted); margin-left: 4px;">Watch:</span>
+                            <a-switch v-model="metricsModal.autoRefresh" @change="toggleMetricsAutoRefresh"></a-switch>
+                        </div>
+                    </div>
+                    <div class="client-table-odd-row" style="border-radius: var(--ui-radius); padding: 12px; font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 340px; overflow-y: auto; font-size: 12px;">
+                        [[ getFilteredRawMetrics() || '{{ i18n "pages.xray.metrics.noData" }}' ]]
+                    </div>
+                </a-tab-pane>
+            </a-tabs>
+        </a-spin>
+    </a-modal>
 </a-layout>
-{{template "js" .}}
-{{template "component/themeSwitcher" .}}
-{{template "component/sortableTable" .}}
-{{template "component/setting"}}
-{{template "ruleModal"}}
-{{template "outModal"}}
-{{template "reverseModal"}}
-{{template "balancerModal"}}
-{{template "dnsModal"}}
-{{template "fakednsModal"}}
-{{template "warpModal"}}
+{{ template "js" . }}
+{{ template "component/themeSwitcher" . }}
+{{ template "component/sortableTable" . }}
+{{ template "component/setting" }}
+{{ template "ruleModal" }}
+{{ template "outModal" }}
+{{ template "balancerModal" }}
+{{ template "dnsModal" }}
+{{ template "fakednsModal" }}
+{{ template "warpModal" }}
 <script>
     const rulesColumns = [
-        {title: "#", align: 'center', width: 15, scopedSlots: {customRender: 'action'}},
+        {title: "#", align: 'center', width: 55, scopedSlots: {customRender: 'action'}},
         {
-            title: '{{ i18n "pages.xray.rules.source"}}', children: [
-                {title: 'IP', dataIndex: "sourceIP", align: 'center', width: 20, ellipsis: true},
-                {title: 'Port', dataIndex: 'sourcePort', align: 'center', width: 10, ellipsis: true},
-                {title: 'VLESS Route', dataIndex: 'vlessRoute', align: 'center', width: 15, ellipsis: true}]
+            title: '{{ i18n "pages.xray.rules.source" }}', children: [
+                {title: 'IP', dataIndex: "sourceIP", align: 'center', width: 110, ellipsis: true},
+                {title: 'Port', dataIndex: 'sourcePort', align: 'center', width: 85, ellipsis: true},
+                {title: 'VLESS Route', dataIndex: 'vlessRoute', align: 'center', width: 110, ellipsis: true}]
         },
         {
-            title: '{{ i18n "pages.inbounds.network"}}', children: [
-                {title: 'L4', dataIndex: 'network', align: 'center', width: 10},
-                {title: 'Protocol', dataIndex: 'protocol', align: 'center', width: 10, ellipsis: true},
-                {title: 'Attrs', dataIndex: 'attrs', align: 'center', width: 20, ellipsis: true}]
+            title: '{{ i18n "pages.inbounds.network" }}', children: [
+                {title: 'L4', dataIndex: 'network', align: 'center', width: 60},
+                {title: 'Protocol', dataIndex: 'protocol', align: 'center', width: 95, ellipsis: true},
+                {title: 'Attrs', dataIndex: 'attrs', align: 'center', width: 95, ellipsis: true}]
         },
         {
-            title: '{{ i18n "pages.xray.rules.dest"}}', children: [
-                {title: 'IP', dataIndex: 'ip', align: 'center', width: 20, ellipsis: true},
-                {title: 'Domain', dataIndex: 'domain', align: 'center', width: 20, ellipsis: true},
-                {title: 'Port', dataIndex: 'port', align: 'center', width: 10, ellipsis: true}]
+            title: '{{ i18n "pages.xray.rules.dest" }}', children: [
+                {title: 'IP', dataIndex: 'ip', align: 'center', width: 110, ellipsis: true},
+                {title: 'Domain', dataIndex: 'domain', align: 'center', width: 120, ellipsis: true},
+                {title: 'Port', dataIndex: 'port', align: 'center', width: 85, ellipsis: true}]
         },
         {
-            title: '{{ i18n "pages.xray.rules.inbound"}}', children: [
-                {title: 'Inbound Tag', dataIndex: 'inboundTag', align: 'center', width: 15, ellipsis: true},
-                {title: 'Client Email', dataIndex: 'user', align: 'center', width: 20, ellipsis: true}]
+            title: '{{ i18n "pages.xray.rules.inbound" }}', children: [
+                {title: 'Inbound Tag', dataIndex: 'inboundTag', align: 'center', width: 115, ellipsis: true},
+                {title: 'Client Email', dataIndex: 'user', align: 'center', width: 125, ellipsis: true}]
         },
-        {title: '{{ i18n "pages.xray.rules.outbound"}}', dataIndex: 'outboundTag', align: 'center', width: 15},
-        {title: '{{ i18n "pages.xray.rules.balancer"}}', dataIndex: 'balancerTag', align: 'center', width: 15},
+        {title: '{{ i18n "pages.xray.rules.outbound" }}', dataIndex: 'outboundTag', align: 'center', width: 110},
+        {title: '{{ i18n "pages.xray.rules.balancer" }}', dataIndex: 'balancerTag', align: 'center', width: 105},
     ];
 
     const rulesMobileColumns = [
         {title: "#", align: 'center', width: 20, scopedSlots: {customRender: 'action'}},
         {
-            title: '{{ i18n "pages.xray.rules.inbound"}}',
+            title: '{{ i18n "pages.xray.rules.inbound" }}',
             align: 'center',
             width: 50,
             ellipsis: true,
             scopedSlots: {customRender: 'inbound'}
         },
         {
-            title: '{{ i18n "pages.xray.rules.outbound"}}',
+            title: '{{ i18n "pages.xray.rules.outbound" }}',
             align: 'center',
             width: 50,
             ellipsis: true,
             scopedSlots: {customRender: 'outbound'}
         },
         {
-            title: '{{ i18n "pages.xray.rules.info"}}',
+            title: '{{ i18n "pages.xray.rules.info" }}',
             align: 'center',
             width: 50,
             ellipsis: true,
@@ -1020,12 +1618,12 @@
 
     const outboundColumns = [
         {title: "#", align: 'center', width: 20, scopedSlots: {customRender: 'action'}},
-        {title: '{{ i18n "pages.xray.outbound.tag"}}', dataIndex: 'tag', align: 'center', width: 50},
-        {title: '{{ i18n "protocol"}}', align: 'center', width: 50, scopedSlots: {customRender: 'protocol'}},
+        {title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'tag', align: 'center', width: 50},
+        {title: '{{ i18n "protocol" }}', align: 'center', width: 50, scopedSlots: {customRender: 'protocol'}},
         {
-            title: '{{ i18n "pages.xray.outbound.address"}}',
+            title: '{{ i18n "pages.xray.outbound.address" }}',
             align: 'center',
-            width: 50,
+            width: 60,
             scopedSlots: {customRender: 'address'}
         },
         {
@@ -1034,26 +1632,31 @@
             width: 50,
             scopedSlots: {customRender: 'traffic'}
         },
-    ];
-
-    const reverseColumns = [
-        {title: "#", align: 'center', width: 20, scopedSlots: {customRender: 'action'}},
-        {title: '{{ i18n "pages.xray.outbound.type"}}', dataIndex: 'type', align: 'center', width: 50},
-        {title: '{{ i18n "pages.xray.outbound.tag"}}', dataIndex: 'tag', align: 'center', width: 50},
-        {title: '{{ i18n "pages.xray.outbound.domain"}}', dataIndex: 'domain', align: 'center', width: 50},
+        {
+            title: '{{ i18n "pages.xray.outbound.testResult" }}',
+            align: 'center',
+            width: 100,
+            scopedSlots: {customRender: 'testResult'}
+        },
+        {
+            title: '{{ i18n "pages.xray.outbound.test" }}',
+            align: 'center',
+            width: 40,
+            scopedSlots: {customRender: 'test'}
+        },
     ];
 
     const balancerColumns = [
         {title: "#", align: 'center', width: 20, scopedSlots: {customRender: 'action'}},
-        {title: '{{ i18n "pages.xray.balancer.tag"}}', dataIndex: 'tag', align: 'center', width: 50},
+        {title: '{{ i18n "pages.xray.balancer.tag" }}', dataIndex: 'tag', align: 'center', width: 50},
         {
-            title: '{{ i18n "pages.xray.balancer.balancerStrategy"}}',
+            title: '{{ i18n "pages.xray.balancer.balancerStrategy" }}',
             align: 'center',
             width: 50,
             scopedSlots: {customRender: 'strategy'}
         },
         {
-            title: '{{ i18n "pages.xray.balancer.balancerSelectors"}}',
+            title: '{{ i18n "pages.xray.balancer.balancerSelectors" }}',
             align: 'center',
             width: 100,
             scopedSlots: {customRender: 'selector'}
@@ -1063,19 +1666,19 @@
     const dnsColumns = [
         {title: "#", align: 'center', width: 20, scopedSlots: {customRender: 'action'}},
         {
-            title: '{{ i18n "pages.xray.outbound.address"}}',
+            title: '{{ i18n "pages.xray.outbound.address" }}',
             align: 'center',
             width: 50,
             scopedSlots: {customRender: 'address'}
         },
         {
-            title: '{{ i18n "pages.xray.dns.domains"}}',
+            title: '{{ i18n "pages.xray.dns.domains" }}',
             align: 'center',
             width: 50,
             scopedSlots: {customRender: 'domain'}
         },
         {
-            title: '{{ i18n "pages.xray.dns.expectIPs"}}',
+            title: '{{ i18n "pages.xray.dns.expectIPs" }}',
             align: 'center',
             width: 50,
             scopedSlots: {customRender: 'expectIPs'}
@@ -1084,8 +1687,8 @@
 
     const fakednsColumns = [
         {title: "#", align: 'center', width: 20, scopedSlots: {customRender: 'action'}},
-        {title: '{{ i18n "pages.xray.fakedns.ipPool"}}', dataIndex: 'ipPool', align: 'center', width: 50},
-        {title: '{{ i18n "pages.xray.fakedns.poolSize"}}', dataIndex: 'poolSize', align: 'center', width: 50},
+        {title: '{{ i18n "pages.xray.fakedns.ipPool" }}', dataIndex: 'ipPool', align: 'center', width: 50},
+        {title: '{{ i18n "pages.xray.fakedns.poolSize" }}', dataIndex: 'poolSize', align: 'center', width: 50},
     ];
 
     const app = new Vue({
@@ -1098,11 +1701,37 @@
             spinning: false,
             oldXraySetting: '',
             xraySetting: '',
+            outboundTestUrl: 'https://www.google.com/generate_204',
+            oldOutboundTestUrl: 'https://www.google.com/generate_204',
             inboundTags: [],
             outboundsTraffic: [],
-            saveBtnDisable: true,
+            clientReverseTags: [],
+            outboundTestStates: {},
             refreshing: false,
+            metricsModal: {
+                visible: false,
+                loading: false,
+                data: null,
+                parsed: null,
+                raw: '',
+                error: '',
+                filterKeyword: '',
+                statsFilterKeyword: '',
+                statsCategory: 'all',
+                showRawKeys: false,
+                showFormattedJson: false,
+                autoRefresh: false,
+                timer: null,
+                history: {
+                    alloc: [],
+                    sys: [],
+                    goroutines: []
+                }
+            },
             restartResult: '',
+            hasWorkingConfig: false,
+            isRolledBack: false,
+            rollbackReason: '',
             showAlert: false,
             isMobile: window.innerWidth <= 768,
             advSettings: 'xraySetting',
@@ -1217,17 +1846,17 @@
             },
             defaultObservatory: {
                 subjectSelector: [],
-                probeURL: "http://www.google.com/gen_204",
-                probeInterval: "10m",
+                probeURL: "https://www.google.com/generate_204",
+                probeInterval: "1m",
                 enableConcurrency: true
             },
             defaultBurstObservatory: {
                 subjectSelector: [],
                 pingConfig: {
-                    destination: "http://www.google.com/gen_204",
-                    interval: "30m",
+                    destination: "https://www.google.com/generate_204",
+                    interval: "1m",
                     connectivity: "http://connectivitycheck.platform.hicloud.com/generate_204",
-                    timeout: "10s",
+                    timeout: "5s",
                     sampling: 2
                 }
             }
@@ -1252,12 +1881,17 @@
                     this.oldXraySetting = xs;
                     this.xraySetting = xs;
                     this.inboundTags = result.inboundTags;
-                    this.saveBtnDisable = true;
+                    this.clientReverseTags = result.clientReverseTags;
+                    this.outboundTestUrl = result.outboundTestUrl || 'https://www.google.com/generate_204';
+                    this.oldOutboundTestUrl = this.outboundTestUrl;
                 }
             },
             async updateXraySetting() {
                 this.loading(true);
-                const msg = await HttpUtil.post("/panel/xray/update", {xraySetting: this.xraySetting});
+                const msg = await HttpUtil.post("/panel/xray/update", {
+                    xraySetting: this.xraySetting,
+                    outboundTestUrl: this.outboundTestUrl || 'https://www.google.com/generate_204'
+                });
                 this.loading(false);
                 if (msg.success) {
                     await this.getXraySetting();
@@ -1270,8 +1904,37 @@
                 if (msg.success) {
                     await PromiseUtil.sleep(500);
                     await this.getXrayResult();
+                    await this.getRollbackStatus();
                 }
                 this.loading(false);
+            },
+            async getRollbackStatus() {
+                const msg = await HttpUtil.get("/panel/xray/getRollbackStatus");
+                if (msg.success && msg.obj) {
+                    this.hasWorkingConfig = msg.obj.hasLastWorkingConfig;
+                    this.isRolledBack = msg.obj.isRolledBack;
+                    this.rollbackReason = msg.obj.lastRollbackReason;
+                }
+            },
+            rollbackXray() {
+                this.$confirm({
+                    title: '{{ i18n "pages.xray.rollback" }}',
+                    content: '{{ i18n "pages.xray.rollbackConfirm" }}',
+                    class: this.themeSwitcher.currentTheme,
+                    okText: '{{ i18n "sure" }}',
+                    cancelText: '{{ i18n "cancel" }}',
+                    onOk: async () => {
+                        this.loading(true);
+                        const msg = await HttpUtil.post("/panel/xray/rollback");
+                        this.loading(false);
+                        if (msg.success) {
+                            await PromiseUtil.sleep(500);
+                            await this.getXraySetting();
+                            await this.getXrayResult();
+                            await this.getRollbackStatus();
+                        }
+                    }
+                });
             },
             async getXrayResult() {
                 const msg = await HttpUtil.get("/panel/xray/getXrayResult");
@@ -1327,7 +1990,6 @@
                 this.loading(false);
                 if (msg.success) {
                     this.templateSettings = JSON.parse(JSON.stringify(msg.obj, null, 2));
-                    this.saveBtnDisable = true;
                 }
             },
             changePage(pageKey) {
@@ -1400,6 +2062,316 @@
                 }
                 this.templateSettings = newTemplateSettings;
             },
+            async fetchXrayMetrics() {
+                if (this.metricsModal.loading) return;
+                this.metricsModal.visible = true;
+                this.metricsModal.loading = true;
+                this.metricsModal.error = '';
+                try {
+                    const res = await HttpUtil.get('/panel/api/server/getXrayMetrics');
+                    if (res.success) {
+                        this.metricsModal.data = res.obj;
+                        this.metricsModal.raw = res.obj.rawMetrics || '';
+                        this.metricsModal.parsed = res.obj.parsedData || null;
+                        if (res.obj.error) {
+                            this.metricsModal.error = res.obj.error;
+                        }
+                        this.recordMetricsHistory();
+                    } else {
+                        this.metricsModal.error = res.msg || '{{ i18n "pages.xray.metrics.fetchError" }}';
+                    }
+                } catch (e) {
+                    this.metricsModal.error = e.message || '{{ i18n "pages.xray.metrics.serverError" }}';
+                } finally {
+                    this.metricsModal.loading = false;
+                }
+            },
+            recordMetricsHistory() {
+                const alloc = this.getMetricsVal('allocBytes');
+                const sys = this.getMetricsVal('sysBytes');
+                const goroutines = this.getMetricsVal('goroutines');
+
+                this.metricsModal.history.alloc.push(alloc);
+                if (this.metricsModal.history.alloc.length > 20) this.metricsModal.history.alloc.shift();
+
+                this.metricsModal.history.sys.push(sys);
+                if (this.metricsModal.history.sys.length > 20) this.metricsModal.history.sys.shift();
+
+                this.metricsModal.history.goroutines.push(goroutines);
+                if (this.metricsModal.history.goroutines.length > 20) this.metricsModal.history.goroutines.shift();
+            },
+            toggleMetricsAutoRefresh(val) {
+                if (val) {
+                    this.fetchXrayMetrics();
+                    this.metricsModal.timer = setInterval(() => {
+                        if (this.metricsModal.visible) {
+                            if (!document.hidden) this.fetchXrayMetrics();
+                        } else {
+                            this.stopMetricsAutoRefresh();
+                        }
+                    }, 10000);
+                } else {
+                    this.stopMetricsAutoRefresh();
+                }
+            },
+            stopMetricsAutoRefresh() {
+                this.metricsModal.autoRefresh = false;
+                if (this.metricsModal.timer) {
+                    clearInterval(this.metricsModal.timer);
+                    this.metricsModal.timer = null;
+                }
+            },
+            getMetricsVal(key) {
+                if (!this.metricsModal.data || !this.metricsModal.data.summary) return 0;
+                return this.metricsModal.data.summary[key] || 0;
+            },
+            getMemUsagePercent() {
+                const alloc = this.getMetricsVal('allocBytes');
+                const sys = this.getMetricsVal('sysBytes') || 1;
+                return Math.min(100, Math.round((alloc / sys) * 100));
+            },
+            getHeapUsagePercent() {
+                const alloc = this.getMetricsVal('heapAlloc');
+                const sys = this.getMetricsVal('heapSys') || 1;
+                return Math.min(100, Math.round((alloc / sys) * 100));
+            },
+            hasStatsTraffic() {
+                if (!this.metricsModal.data || !this.metricsModal.data.summary || !this.metricsModal.data.summary.statsTraffic) return false;
+                try {
+                    return Object.keys(this.metricsModal.data.summary.statsTraffic).length > 0;
+                } catch {
+                    return false;
+                }
+            },
+            getStatsTraffic() {
+                if (!this.hasStatsTraffic()) return {};
+                return this.metricsModal.data.summary.statsTraffic;
+            },
+            parseTrafficStatKey(rawKey) {
+                if (!rawKey) return { raw: '', category: 'other', target: 'Unknown', direction: '', isDownlink: false, isUplink: false };
+                let clean = String(rawKey).trim();
+                if (clean.startsWith('stats.')) clean = clean.substring(6);
+                else if (clean.startsWith('stat.')) clean = clean.substring(5);
+                else if (clean.startsWith('xray.')) clean = clean.substring(5);
+                else if (clean.startsWith('xray_traffic_')) clean = clean.substring(13);
+                else if (clean.startsWith('stats_')) clean = clean.substring(6);
+                else if (clean.startsWith('stat_')) clean = clean.substring(5);
+
+                clean = clean.replace(/>>>/g, '.');
+                clean = clean.replace(/\.traffic\./g, '.');
+                clean = clean.replace(/_traffic_/g, '.');
+
+                let direction = '';
+                let isDownlink = false;
+                let isUplink = false;
+
+                if (clean.endsWith('.downlink') || clean.endsWith('.down') || clean.endsWith('_downlink') || clean.endsWith('_down')) {
+                    direction = 'downlink';
+                    isDownlink = true;
+                    clean = clean.replace(/[\._](downlink|down)$/i, '');
+                } else if (clean.endsWith('.uplink') || clean.endsWith('.up') || clean.endsWith('_uplink') || clean.endsWith('_up')) {
+                    direction = 'uplink';
+                    isUplink = true;
+                    clean = clean.replace(/[\._](uplink|up)$/i, '');
+                }
+
+                let category = 'other';
+                let target = clean;
+
+                if (clean === 'inbound' || clean.startsWith('inbound.') || clean.startsWith('inbound_')) {
+                    category = 'inbound';
+                    target = clean === 'inbound' ? 'Inbound' : clean.substring(8);
+                } else if (clean === 'outbound' || clean.startsWith('outbound.') || clean.startsWith('outbound_')) {
+                    category = 'outbound';
+                    target = clean === 'outbound' ? 'Outbound' : clean.substring(9);
+                } else if (clean === 'user' || clean.startsWith('user.') || clean.startsWith('user_')) {
+                    category = 'user';
+                    target = clean === 'user' ? 'User' : clean.substring(5);
+                }
+
+                return {
+                    raw: rawKey,
+                    category,
+                    target: target || rawKey,
+                    direction,
+                    isDownlink,
+                    isUplink
+                };
+            },
+            getParsedStatsTraffic() {
+                const rawTraffic = this.getStatsTraffic();
+                const kw = (this.metricsModal.statsFilterKeyword || '').toLowerCase().trim();
+                const cat = this.metricsModal.statsCategory || 'all';
+
+                const items = [];
+                for (const [key, val] of Object.entries(rawTraffic)) {
+                    const parsed = this.parseTrafficStatKey(key);
+                    parsed.value = val;
+
+                    if (parsed.category === 'inbound') {
+                        parsed.categoryLabel = 'Inbound';
+                        parsed.categoryColor = 'blue';
+                    } else if (parsed.category === 'outbound') {
+                        parsed.categoryLabel = 'Outbound';
+                        parsed.categoryColor = 'cyan';
+                    } else if (parsed.category === 'user') {
+                        parsed.categoryLabel = 'User';
+                        parsed.categoryColor = 'purple';
+                    } else {
+                        parsed.categoryLabel = 'Other';
+                        parsed.categoryColor = 'default';
+                    }
+
+                    if (parsed.isDownlink) {
+                        parsed.directionLabel = 'Downlink';
+                    } else if (parsed.isUplink) {
+                        parsed.directionLabel = 'Uplink';
+                    } else {
+                        parsed.directionLabel = 'Traffic';
+                    }
+
+                    if (cat !== 'all' && parsed.category !== cat) {
+                        continue;
+                    }
+
+                    if (kw) {
+                        const matchesTarget = parsed.target.toLowerCase().includes(kw);
+                        const matchesRaw = parsed.raw.toLowerCase().includes(kw);
+                        const matchesCat = parsed.category.toLowerCase().includes(kw);
+                        const matchesDir = parsed.direction.toLowerCase().includes(kw);
+                        if (!matchesTarget && !matchesRaw && !matchesCat && !matchesDir) {
+                            continue;
+                        }
+                    }
+
+                    items.push(parsed);
+                }
+
+                items.sort((a, b) => {
+                    if (a.category !== b.category) {
+                        return a.category.localeCompare(b.category);
+                    }
+                    if (a.target !== b.target) {
+                        return a.target.localeCompare(b.target);
+                    }
+                    return (b.isDownlink ? 1 : 0) - (a.isDownlink ? 1 : 0);
+                });
+
+                return items;
+            },
+            getParsedFilteredStatsTraffic() {
+                const traffic = this.getStatsTraffic();
+                const kw = (this.metricsModal.filterKeyword || '').toLowerCase().trim();
+                const items = [];
+                for (const [key, val] of Object.entries(traffic)) {
+                    if (kw && !key.toLowerCase().includes(kw)) continue;
+                    const parsed = this.parseTrafficStatKey(key);
+                    parsed.value = val;
+                    if (parsed.category === 'inbound') {
+                        parsed.categoryLabel = 'IN';
+                        parsed.categoryColor = 'blue';
+                    } else if (parsed.category === 'outbound') {
+                        parsed.categoryLabel = 'OUT';
+                        parsed.categoryColor = 'cyan';
+                    } else if (parsed.category === 'user') {
+                        parsed.categoryLabel = 'USER';
+                        parsed.categoryColor = 'purple';
+                    } else {
+                        parsed.categoryLabel = 'OTHER';
+                        parsed.categoryColor = 'default';
+                    }
+                    if (parsed.isDownlink) {
+                        parsed.directionLabel = 'Down';
+                    } else if (parsed.isUplink) {
+                        parsed.directionLabel = 'Up';
+                    } else {
+                        parsed.directionLabel = 'Other';
+                    }
+                    items.push(parsed);
+                }
+                return items;
+            },
+            getTotalTraffic(direction) {
+                const rawTraffic = this.getStatsTraffic();
+                let total = 0;
+                for (const [key, val] of Object.entries(rawTraffic)) {
+                    const parsed = this.parseTrafficStatKey(key);
+                    if (direction === 'downlink' && parsed.isDownlink) {
+                        total += Number(val) || 0;
+                    } else if (direction === 'uplink' && parsed.isUplink) {
+                        total += Number(val) || 0;
+                    } else if (direction === 'other' && !parsed.isDownlink && !parsed.isUplink) {
+                        total += Number(val) || 0;
+                    } else if (!direction) {
+                        total += Number(val) || 0;
+                    }
+                }
+                return total;
+            },
+            getFilteredStatsTraffic() {
+                const traffic = this.getStatsTraffic();
+                const kw = (this.metricsModal.filterKeyword || '').toLowerCase().trim();
+                if (!kw) return traffic;
+                const filtered = {};
+                for (const [k, v] of Object.entries(traffic)) {
+                    if (k.toLowerCase().includes(kw)) {
+                        filtered[k] = v;
+                    }
+                }
+                return filtered;
+            },
+            getCleanFormattedJson() {
+                if (!this.metricsModal.parsed) return this.metricsModal.raw || 'No Data';
+                const kw = (this.metricsModal.filterKeyword || '').toLowerCase().trim();
+                if (!kw) return JSON.stringify(this.metricsModal.parsed, null, 2);
+                try {
+                    const filtered = {};
+                    for (const [k, v] of Object.entries(this.metricsModal.parsed)) {
+                        if (k.toLowerCase().includes(kw) || JSON.stringify(v).toLowerCase().includes(kw)) {
+                            filtered[k] = v;
+                        }
+                    }
+                    return JSON.stringify(filtered, null, 2);
+                } catch {
+                    return JSON.stringify(this.metricsModal.parsed, null, 2);
+                }
+            },
+            getFilteredRawMetrics() {
+                let raw = this.metricsModal.raw || '';
+                if (this.metricsModal.showFormattedJson && this.metricsModal.parsed) {
+                    try {
+                        raw = JSON.stringify(this.metricsModal.parsed, null, 2);
+                    } catch {}
+                }
+                const kw = (this.metricsModal.filterKeyword || '').toLowerCase().trim();
+                if (!kw) return raw;
+                return raw.split('\n').filter(line => line.toLowerCase().includes(kw)).join('\n');
+            },
+            getSvgPath(data, width = 1300, height = 150) {
+                if (!data || data.length < 2) return `M 0,${height/2} L ${width},${height/2}`;
+                const validData = data.map(v => (typeof v === 'number' && !isNaN(v) ? v : 0));
+                const max = Math.max(...validData, 1);
+                const min = Math.min(...validData, 0);
+                const range = max - min || 1;
+                const step = width / (validData.length - 1);
+                return validData.reduce((acc, val, idx) => {
+                    const x = (idx * step).toFixed(1);
+                    const y = (height - ((val - min) / range) * (height - 20) - 10).toFixed(1);
+                    return `${acc} ${idx === 0 ? 'M' : 'L'} ${x},${y}`;
+                }, '');
+            },
+            getSvgAreaPath(data, width = 1300, height = 150) {
+                const linePath = this.getSvgPath(data, width, height);
+                if (!linePath) return '';
+                return `${linePath} L ${width},${height} L 0,${height} Z`;
+            },
+            formatMetricsBytes(bytes) {
+                if (!bytes || bytes === 0) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            },
             changeCode() {
                 if (this.cm != null) {
                     this.cm.toTextArea();
@@ -1418,15 +2390,19 @@
                 if (this.cm != null) {
                     this.cm.toTextArea();
                 }
-                if (this.obsSettings == '') {
+                if (!this.obsSettings || this.obsSettings === '') {
                     this.cm = null;
-                    return
+                    return;
                 }
-                textAreaObj = document.getElementById('obsSetting');
-                textAreaObj.value = this[this.obsSettings];
+                const textAreaObj = document.getElementById('obsSetting');
+                if (!textAreaObj) {
+                    this.cm = null;
+                    return;
+                }
+                textAreaObj.value = this[this.obsSettings] || '';
                 this.cm = CodeMirror.fromTextArea(textAreaObj, this.cmOptions);
                 this.cm.on('change', editor => {
-                    value = editor.getValue();
+                    const value = editor.getValue();
                     if (this.isJsonString(value)) {
                         this[this.obsSettings] = value;
                     }
@@ -1472,7 +2448,7 @@
             },
             addOutbound() {
                 outModal.show({
-                    title: '{{ i18n "pages.xray.outbound.addOutbound"}}',
+                    title: '{{ i18n "pages.xray.outbound.addOutbound" }}',
                     okText: '{{ i18n "pages.xray.outbound.addOutbound" }}',
                     confirm: (outbound) => {
                         outModal.loading();
@@ -1488,7 +2464,7 @@
             },
             editOutbound(index) {
                 outModal.show({
-                    title: '{{ i18n "pages.xray.outbound.editOutbound"}} ' + (index + 1),
+                    title: '{{ i18n "pages.xray.outbound.editOutbound" }} ' + (index + 1),
                     outbound: app.templateSettings.outbounds[index],
                     confirm: (outbound) => {
                         outModal.loading();
@@ -1510,99 +2486,72 @@
                 outbounds.splice(0, 0, outbounds.splice(index, 1)[0]);
                 this.outboundSettings = JSON.stringify(outbounds);
             },
-            addReverse() {
-                reverseModal.show({
-                    title: '{{ i18n "pages.xray.outbound.addReverse"}}',
-                    okText: '{{ i18n "pages.xray.outbound.addReverse" }}',
-                    confirm: (reverse, rules) => {
-                        reverseModal.loading();
-                        if (reverse.tag.length > 0) {
-                            newTemplateSettings = this.templateSettings;
-                            if (newTemplateSettings.reverse == undefined) newTemplateSettings.reverse = {};
-                            if (newTemplateSettings.reverse[reverse.type + 's'] == undefined) newTemplateSettings.reverse[reverse.type + 's'] = [];
-                            newTemplateSettings.reverse[reverse.type + 's'].push({
-                                tag: reverse.tag,
-                                domain: reverse.domain
-                            });
-                            this.templateSettings = newTemplateSettings;
-
-                            // Add related rules
-                            this.templateSettings.routing.rules.push(...rules);
-                            this.routingRuleSettings = JSON.stringify(this.templateSettings.routing.rules);
-                        }
-                        reverseModal.close();
-                    },
-                    isEdit: false
-                });
-            },
-            editReverse(index) {
-                if (this.reverseData[index].type == "bridge") {
-                    oldRules = this.templateSettings.routing.rules.filter(r => r.inboundTag && r.inboundTag[0] == this.reverseData[index].tag);
-                } else {
-                    oldRules = this.templateSettings.routing.rules.filter(r => r.outboundTag && r.outboundTag == this.reverseData[index].tag);
+            async testOutbound(index) {
+                const outbound = this.templateSettings.outbounds[index];
+                if (!outbound) {
+                    Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}');
+                    return;
                 }
-                reverseModal.show({
-                    title: '{{ i18n "pages.xray.outbound.editReverse"}} ' + (index + 1),
-                    reverse: this.reverseData[index],
-                    rules: oldRules,
-                    confirm: (reverse, rules) => {
-                        reverseModal.loading();
-                        if (reverse.tag.length > 0) {
-                            oldData = this.reverseData[index];
-                            newTemplateSettings = this.templateSettings;
-                            oldReverseIndex = newTemplateSettings.reverse[oldData.type + 's'].findIndex(rs => rs.tag == oldData.tag);
-                            oldRuleIndex0 = oldRules.length > 0 ? newTemplateSettings.routing.rules.findIndex(r => JSON.stringify(r) == JSON.stringify(oldRules[0])) : -1;
-                            oldRuleIndex1 = oldRules.length == 2 ? newTemplateSettings.routing.rules.findIndex(r => JSON.stringify(r) == JSON.stringify(oldRules[1])) : -1;
-                            if (oldData.type == reverse.type) {
-                                newTemplateSettings.reverse[oldData.type + 's'][oldReverseIndex] = {
-                                    tag: reverse.tag,
-                                    domain: reverse.domain
-                                };
-                            } else {
-                                newTemplateSettings.reverse[oldData.type + 's'].splice(oldReverseIndex, 1);
-                                // delete empty object
-                                if (newTemplateSettings.reverse[oldData.type + 's'].length == 0) Reflect.deleteProperty(newTemplateSettings.reverse, oldData.type + 's');
-                                // add other type of reverse if it is not exist
-                                if (!newTemplateSettings.reverse[reverse.type + 's']) newTemplateSettings.reverse[reverse.type + 's'] = [];
-                                newTemplateSettings.reverse[reverse.type + 's'].push({
-                                    tag: reverse.tag,
-                                    domain: reverse.domain
-                                });
-                            }
-                            this.templateSettings = newTemplateSettings;
 
-                            // Adjust Rules
-                            newRules = this.templateSettings.routing.rules;
-                            oldRuleIndex0 != -1 ? newRules[oldRuleIndex0] = rules[0] : newRules.push(rules[0]);
-                            oldRuleIndex1 != -1 ? newRules[oldRuleIndex1] = rules[1] : newRules.push(rules[1]);
-                            this.routingRuleSettings = JSON.stringify(newRules);
-                        }
-                        reverseModal.close();
-                    },
-                    isEdit: true
-                });
-            },
-            deleteReverse(index) {
-                oldData = this.reverseData[index];
-                newTemplateSettings = this.templateSettings;
-                reverseTypeObj = newTemplateSettings.reverse[oldData.type + 's'];
-                realIndex = reverseTypeObj.findIndex(r => r.tag == oldData.tag && r.domain == oldData.domain);
-                newTemplateSettings.reverse[oldData.type + 's'].splice(realIndex, 1);
-
-                // delete empty objects
-                if (reverseTypeObj.length == 0) Reflect.deleteProperty(newTemplateSettings.reverse, oldData.type + 's');
-                if (Object.keys(newTemplateSettings.reverse).length === 0) Reflect.deleteProperty(newTemplateSettings, 'reverse');
-
-                // delete related routing rules
-                newRules = newTemplateSettings.routing.rules;
-                if (oldData.type == "bridge") {
-                    newRules = newTemplateSettings.routing.rules.filter(r => !(r.inboundTag && r.inboundTag.length == 1 && r.inboundTag[0] == oldData.tag));
-                } else if (oldData.type == "portal") {
-                    newRules = newTemplateSettings.routing.rules.filter(r => r.outboundTag != oldData.tag);
+                if (outbound.protocol === 'blackhole' || outbound.tag === 'blocked') {
+                    Vue.prototype.$message.warning('{{ i18n "pages.xray.outbound.testError" }}: blocked/blackhole outbound');
+                    return;
                 }
-                newTemplateSettings.routing.rules = newRules;
 
-                this.templateSettings = newTemplateSettings;
+                // Initialize test state for this outbound if not exists
+                if (!this.outboundTestStates[index]) {
+                    this.$set(this.outboundTestStates, index, {
+                        testing: false,
+                        result: null
+                    });
+                }
+
+                // Set testing state
+                this.$set(this.outboundTestStates[index], 'testing', true);
+                this.$set(this.outboundTestStates[index], 'result', null);
+
+                try {
+                    const outboundJSON = JSON.stringify(outbound);
+                    const allOutboundsJSON = JSON.stringify(this.templateSettings.outbounds || []);
+
+                    const msg = await HttpUtil.post("/panel/xray/testOutbound", {
+                        outbound: outboundJSON,
+                        allOutbounds: allOutboundsJSON
+                    });
+
+                    // Update test state
+                    this.$set(this.outboundTestStates[index], 'testing', false);
+
+                    if (msg.success && msg.obj) {
+                        const result = msg.obj;
+                        this.$set(this.outboundTestStates[index], 'result', result);
+
+                        if (result.success) {
+                            Vue.prototype.$message.success(
+                                `{{ i18n "pages.xray.outbound.testSuccess" }}: ${result.delay}ms (${result.statusCode})`
+                            );
+                        } else {
+                            Vue.prototype.$message.error(
+                                `{{ i18n "pages.xray.outbound.testFailed" }}: ${result.error || 'Unknown error'}`
+                            );
+                        }
+                    } else {
+                        this.$set(this.outboundTestStates[index], 'result', {
+                            success: false,
+                            error: msg.msg || '{{ i18n "pages.xray.outbound.testError" }}'
+                        });
+                        if (!msg.msg) {
+                            Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}');
+                        }
+                    }
+                } catch (error) {
+                    this.$set(this.outboundTestStates[index], 'testing', false);
+                    this.$set(this.outboundTestStates[index], 'result', {
+                        success: false,
+                        error: error.message || '{{ i18n "pages.xray.outbound.testError" }}'
+                    });
+                    Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}: ' + error.message);
+                }
             },
             async refreshOutboundTraffic() {
                 if (!this.refreshing) {
@@ -1632,8 +2581,8 @@
             },
             addBalancer() {
                 balancerModal.show({
-                    title: '{{ i18n "pages.xray.balancer.addBalancer"}}',
-                    okText: '{{ i18n "pages.xray.balancer.addBalancer"}}',
+                    title: '{{ i18n "pages.xray.balancer.addBalancer" }}',
+                    okText: '{{ i18n "pages.xray.balancer.addBalancer" }}',
                     balancerTags: this.balancersData.filter((o) => !ObjectUtil.isEmpty(o.tag)).map(obj => obj.tag),
                     balancer: {
                         tag: '',
@@ -1669,53 +2618,74 @@
             editBalancer(index) {
                 const oldTag = this.balancersData[index].tag;
                 balancerModal.show({
-                    title: '{{ i18n "pages.xray.balancer.editBalancer"}}',
+                    title: '{{ i18n "pages.xray.balancer.editBalancer" }}',
                     okText: '{{ i18n "sure" }}',
                     balancerTags: this.balancersData.filter((o) => !ObjectUtil.isEmpty(o.tag)).map(obj => obj.tag),
                     balancer: this.balancersData[index],
                     confirm: (balancer) => {
-                        balancerModal.loading();
-                        newTemplateSettings = this.templateSettings;
+                        try {
+                            balancerModal.loading();
+                            let newTemplateSettings = this.templateSettings || {};
+                            if (!newTemplateSettings.routing) {
+                                newTemplateSettings.routing = {};
+                            }
+                            if (!newTemplateSettings.routing.balancers) {
+                                newTemplateSettings.routing.balancers = [];
+                            }
 
-                        let tmpBalancer = {
-                            'tag': balancer.tag,
-                            'selector': balancer.selector,
-                            'fallbackTag': balancer.fallbackTag
-                        };
-
-                        // Remove old tag
-                        if (newTemplateSettings.observatory) {
-                            newTemplateSettings.observatory.subjectSelector = newTemplateSettings.observatory.subjectSelector.filter(s => s != oldTag);
-                        }
-                        if (newTemplateSettings.burstObservatory) {
-                            newTemplateSettings.burstObservatory.subjectSelector = newTemplateSettings.burstObservatory.subjectSelector.filter(s => s != oldTag);
-                        }
-
-                        if (balancer.strategy && balancer.strategy != 'random') {
-                            tmpBalancer.strategy = {
-                                'type': balancer.strategy
+                            let tmpBalancer = {
+                                'tag': balancer.tag,
+                                'selector': balancer.selector || [],
+                                'fallbackTag': balancer.fallbackTag || ''
                             };
-                        }
 
-                        newTemplateSettings.routing.balancers[index] = tmpBalancer;
-                        // change edited tag if used in rule section
-                        if (oldTag != balancer.tag) {
-                            newTemplateSettings.routing.rules.forEach((rule) => {
-                                if (rule.balancerTag && rule.balancerTag == oldTag) {
-                                    rule.balancerTag = balancer.tag;
-                                }
-                            });
+                            // Remove old tag safely from observatory subjectSelectors
+                            if (newTemplateSettings.observatory && Array.isArray(newTemplateSettings.observatory.subjectSelector)) {
+                                newTemplateSettings.observatory.subjectSelector = newTemplateSettings.observatory.subjectSelector.filter(s => s != oldTag);
+                            }
+                            if (newTemplateSettings.burstObservatory && Array.isArray(newTemplateSettings.burstObservatory.subjectSelector)) {
+                                newTemplateSettings.burstObservatory.subjectSelector = newTemplateSettings.burstObservatory.subjectSelector.filter(s => s != oldTag);
+                            }
+
+                            if (balancer.strategy && balancer.strategy != 'random') {
+                                tmpBalancer.strategy = {
+                                    'type': balancer.strategy
+                                };
+                            }
+
+                            let realIndex = newTemplateSettings.routing.balancers.findIndex(b => b.tag === oldTag);
+                            if (realIndex === -1) {
+                                realIndex = index;
+                            }
+                            if (realIndex >= 0 && realIndex < newTemplateSettings.routing.balancers.length) {
+                                newTemplateSettings.routing.balancers.splice(realIndex, 1, tmpBalancer);
+                            } else {
+                                newTemplateSettings.routing.balancers.push(tmpBalancer);
+                            }
+
+                            // change edited tag if used in rule section
+                            if (oldTag != balancer.tag && newTemplateSettings.routing.rules) {
+                                newTemplateSettings.routing.rules.forEach((rule) => {
+                                    if (rule.balancerTag && rule.balancerTag == oldTag) {
+                                        rule.balancerTag = balancer.tag;
+                                    }
+                                });
+                            }
+                            this.templateSettings = newTemplateSettings;
+                            this.updateObservatorySelectors();
+                            balancerModal.close();
+                            this.changeObsCode();
+                        } catch (e) {
+                            console.error("Error saving balancer:", e);
+                            balancerModal.loading(false);
                         }
-                        this.templateSettings = newTemplateSettings;
-                        this.updateObservatorySelectors();
-                        balancerModal.close();
-                        this.changeObsCode();
                     },
                     isEdit: true
                 });
             },
             updateObservatorySelectors() {
-                newTemplateSettings = this.templateSettings;
+                let newTemplateSettings = this.templateSettings;
+                if (!newTemplateSettings) return;
                 const leastPings = this.balancersData.filter((b) => b.strategy == 'leastPing');
                 const leastLoads = this.balancersData.filter((b) =>
                     b.strategy === 'leastLoad' ||
@@ -1724,29 +2694,33 @@
                 );
                 if (leastPings.length > 0) {
                     if (!newTemplateSettings.observatory)
-                        newTemplateSettings.observatory = this.defaultObservatory;
+                        newTemplateSettings.observatory = ObjectUtil.clone(this.defaultObservatory);
                     newTemplateSettings.observatory.subjectSelector = [];
                     leastPings.forEach((b) => {
-                        b.selector.forEach((s) => {
-                            if (!newTemplateSettings.observatory.subjectSelector.includes(s))
-                                newTemplateSettings.observatory.subjectSelector.push(s);
-                        });
+                        if (Array.isArray(b.selector)) {
+                            b.selector.forEach((s) => {
+                                if (!newTemplateSettings.observatory.subjectSelector.includes(s))
+                                    newTemplateSettings.observatory.subjectSelector.push(s);
+                            });
+                        }
                     });
                 } else {
-                    delete newTemplateSettings.observatory
+                    delete newTemplateSettings.observatory;
                 }
                 if (leastLoads.length > 0) {
                     if (!newTemplateSettings.burstObservatory)
-                        newTemplateSettings.burstObservatory = this.defaultBurstObservatory;
+                        newTemplateSettings.burstObservatory = ObjectUtil.clone(this.defaultBurstObservatory);
                     newTemplateSettings.burstObservatory.subjectSelector = [];
                     leastLoads.forEach((b) => {
-                        b.selector.forEach((s) => {
-                            if (!newTemplateSettings.burstObservatory.subjectSelector.includes(s))
-                                newTemplateSettings.burstObservatory.subjectSelector.push(s);
-                        });
+                        if (Array.isArray(b.selector)) {
+                            b.selector.forEach((s) => {
+                                if (!newTemplateSettings.burstObservatory.subjectSelector.includes(s))
+                                    newTemplateSettings.burstObservatory.subjectSelector.push(s);
+                            });
+                        }
                     });
                 } else {
-                    delete newTemplateSettings.burstObservatory
+                    delete newTemplateSettings.burstObservatory;
                 }
                 this.templateSettings = newTemplateSettings;
                 this.changeObsCode();
@@ -1832,7 +2806,7 @@
             },
             addRule() {
                 ruleModal.show({
-                    title: '{{ i18n "pages.xray.rules.add"}}',
+                    title: '{{ i18n "pages.xray.rules.add" }}',
                     okText: '{{ i18n "pages.xray.rules.add" }}',
                     confirm: (rule) => {
                         ruleModal.loading();
@@ -1847,7 +2821,7 @@
             },
             editRule(index) {
                 ruleModal.show({
-                    title: '{{ i18n "pages.xray.rules.edit"}} ' + (index + 1),
+                    title: '{{ i18n "pages.xray.rules.edit" }} ' + (index + 1),
                     rule: app.templateSettings.routing.rules[index],
                     confirm: (rule) => {
                         ruleModal.loading();
@@ -1880,27 +2854,32 @@
                 const user = this.templateSettings.tunnel.user;
                 const password = this.templateSettings.tunnel.password;
                 if (!ip || !port || !user || !password) {
-                    Vue.prototype.$message.error('{{ i18n "pages.xray.tunnel.notfilled"}}');
+                    Vue.prototype.$message.error('{{ i18n "pages.xray.tunnel.notfilled" }}');
                 } else {
-                    this.loading(true, '{{ i18n "pages.index.dontRefresh"}}');
-                    await HttpUtil.post(`/server/setTunnel/${ip}/${port}/${user}/${encodeURIComponent(password)}`);
+                    this.loading(true, '{{ i18n "pages.index.dontRefresh" }}');
+                    await HttpUtil.post(`/panel/api/server/setTunnel/${ip}/${port}/${user}/${encodeURIComponent(password)}`);
                     this.loading(false);
                 }
             }
         },
         async mounted() {
-            if (window.location.protocol !== "https:") {
+            const settingsMsg = await HttpUtil.post('/panel/setting/defaultSettings');
+            if (settingsMsg.success && settingsMsg.obj.showInsecureWarning && window.location.protocol !== "https:") {
                 this.showAlert = true;
             }
             await this.getXraySetting();
             await this.getXrayResult();
+            await this.getRollbackStatus();
             await this.getOutboundsTraffic();
-            while (true) {
-                await PromiseUtil.sleep(800);
-                this.saveBtnDisable = this.oldXraySetting === this.xraySetting;
-            }
+        },
+        beforeDestroy() {
+            this.stopMetricsAutoRefresh();
         },
         computed: {
+            saveBtnDisable() {
+                return this.oldXraySetting === this.xraySetting &&
+                    this.oldOutboundTestUrl === this.outboundTestUrl;
+            },
             templateSettings: {
                 get: function () {
                     const parsedSettings = this.xraySetting ? JSON.parse(this.xraySetting) : null;
@@ -1939,24 +2918,6 @@
                         this.templateSettings.outbounds.forEach((o, index) => {
                             data.push({'key': index, ...o});
                         });
-                    }
-                    return data;
-                },
-            },
-            reverseData: {
-                get: function () {
-                    data = []
-                    if (this.templateSettings != null && this.templateSettings.reverse != null) {
-                        if (this.templateSettings.reverse.bridges) {
-                            this.templateSettings.reverse.bridges.forEach((o, index) => {
-                                data.push({'key': index, 'type': 'bridge', ...o});
-                            });
-                        }
-                        if (this.templateSettings.reverse.portals) {
-                            this.templateSettings.reverse.portals.forEach((o, index) => {
-                                data.push({'key': index, 'type': 'portal', ...o});
-                            });
-                        }
                     }
                     return data;
                 },
@@ -2071,14 +3032,48 @@
                     this.templateSettings = newTemplateSettings;
                 }
             },
-            logLevel: {
+            routingScript: {
                 get: function () {
-                    if (!this.templateSettings || !this.templateSettings.log || !this.templateSettings.log.loglevel) return "warning";
-                    return this.templateSettings.log.loglevel;
+                    if (!this.templateSettings || !this.templateSettings.routing || !this.templateSettings.routing.script) return "";
+                    return this.templateSettings.routing.script;
                 },
                 set: function (newValue) {
                     newTemplateSettings = this.templateSettings;
+                    if (!newTemplateSettings.routing) newTemplateSettings.routing = {};
+                    if (newValue) {
+                        newTemplateSettings.routing.script = newValue;
+                    } else {
+                        delete newTemplateSettings.routing.script;
+                    }
+                    this.templateSettings = newTemplateSettings;
+                }
+            },
+            dnsScript: {
+                get: function () {
+                    if (!this.templateSettings || !this.templateSettings.dns || !this.templateSettings.dns.script) return "";
+                    return this.templateSettings.dns.script;
+                },
+                set: function (newValue) {
+                    newTemplateSettings = this.templateSettings;
+                    if (!newTemplateSettings.dns) newTemplateSettings.dns = {};
+                    if (newValue) {
+                        newTemplateSettings.dns.script = newValue;
+                    } else {
+                        delete newTemplateSettings.dns.script;
+                    }
+                    this.templateSettings = newTemplateSettings;
+                }
+            },
+            logLevel: {
+                get: function () {
+                    if (!this.templateSettings || !this.templateSettings.log) return "warning";
+                    return this.templateSettings.log.logLevel || this.templateSettings.log.loglevel || "warning";
+                },
+                set: function (newValue) {
+                    newTemplateSettings = this.templateSettings;
+                    if (!newTemplateSettings.log) newTemplateSettings.log = {};
                     newTemplateSettings.log.loglevel = newValue;
+                    newTemplateSettings.log.logLevel = newValue;
                     this.templateSettings = newTemplateSettings;
                 }
             },
@@ -2342,6 +3337,34 @@
                     } else {
                         delete newTemplateSettings.fakedns;
                     }
+                    this.templateSettings = newTemplateSettings;
+                }
+            },
+            metricsEnable: {
+                get: function () { return this.templateSettings != null && this.templateSettings.metrics != undefined; },
+                set: function (newValue) {
+                    newTemplateSettings = this.templateSettings;
+                    if (newValue) {
+                        if (!newTemplateSettings.metrics) newTemplateSettings.metrics = { tag: "metrics", listen: "127.0.0.1:11111" };
+                    } else {
+                        delete newTemplateSettings.metrics;
+                    }
+                    this.templateSettings = newTemplateSettings;
+                }
+            },
+            metricsListen: {
+                get: function () { return this.templateSettings && this.templateSettings.metrics ? this.templateSettings.metrics.listen : ""; },
+                set: function (newValue) {
+                    newTemplateSettings = this.templateSettings;
+                    if (newTemplateSettings.metrics) newTemplateSettings.metrics.listen = newValue;
+                    this.templateSettings = newTemplateSettings;
+                }
+            },
+            metricsTag: {
+                get: function () { return this.templateSettings && this.templateSettings.metrics ? this.templateSettings.metrics.tag : ""; },
+                set: function (newValue) {
+                    newTemplateSettings = this.templateSettings;
+                    if (newTemplateSettings.metrics) newTemplateSettings.metrics.tag = newValue;
                     this.templateSettings = newTemplateSettings;
                 }
             },

@@ -1,7 +1,117 @@
 <!DOCTYPE html>
 <html lang="en">
-{{template "head" .}}
+{{ template "head" . }}
+<link href="{{ .base_path }}assets/codemirror/codemirror.min.css?{{ .cur_ver }}" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/fold/foldgutter.css" rel="stylesheet">
+<link href="{{ .base_path }}assets/codemirror/xq.min.css?{{ .cur_ver }}" rel="stylesheet">
+<script src="{{ .base_path }}assets/codemirror/codemirror.min.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/codemirror/javascript.js"></script>
+<script src="{{ .base_path }}assets/codemirror/css.js"></script>
+<script src="{{ .base_path }}assets/codemirror/xml.js"></script>
+<script src="{{ .base_path }}assets/codemirror/htmlmixed.js"></script>
 <style>
+    .sub-template-cm {
+        border: 1px solid var(--ui-border);
+        border-radius: var(--ui-radius);
+        overflow: hidden;
+        position: relative;
+        background: var(--ui-surface);
+    }
+    .sub-template-cm .CodeMirror,
+    .sub-template-cm .cm-s-xq.CodeMirror,
+    .dark .sub-template-cm .cm-s-xq.CodeMirror,
+    .dark .sub-template-cm .CodeMirror {
+        height: 540px !important;
+        font-family: Consolas, Menlo, Monaco, "Courier New", monospace !important;
+        font-size: 12.5px !important;
+        line-height: 1.5 !important;
+        background: var(--ui-surface) !important;
+        color: var(--ui-text) !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+    .sub-template-cm .CodeMirror-scroll {
+        overflow-y: auto !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain;
+    }
+    @media (max-width: 768px) {
+        .sub-template-cm .CodeMirror,
+        .sub-template-cm .cm-s-xq.CodeMirror,
+        .dark .sub-template-cm .cm-s-xq.CodeMirror,
+        .dark .sub-template-cm .CodeMirror {
+            height: 380px !important;
+            font-size: 12px !important;
+        }
+        .sub-preview-container {
+            height: 380px !important;
+        }
+    }
+    .sub-template-cm .CodeMirror:hover,
+    .sub-template-cm .cm-s-xq.CodeMirror:hover,
+    .dark .sub-template-cm .cm-s-xq.CodeMirror:hover {
+        background-color: var(--ui-surface) !important;
+        border: none !important;
+    }
+    .sub-template-cm .CodeMirror-gutters,
+    .sub-template-cm .cm-s-xq .CodeMirror-gutters,
+    .dark .sub-template-cm .CodeMirror-gutters {
+        background: var(--ui-surface-muted) !important;
+        border-right: 1px solid var(--ui-border) !important;
+        border-top: none !important;
+        border-bottom: none !important;
+        border-left: none !important;
+        border-radius: 0 !important;
+    }
+    .sub-template-cm .CodeMirror-linenumber {
+        color: var(--ui-text-muted) !important;
+    }
+    .sub-template-cm .cm-tag { color: #8250df !important; font-weight: 600; }
+    .sub-template-cm .cm-attribute { color: #d97706 !important; }
+    .sub-template-cm .cm-string { color: #059669 !important; }
+    .sub-template-cm .cm-comment { color: #6b7280 !important; font-style: italic; }
+    .sub-template-cm .cm-variable-2 { color: #0284c7 !important; font-weight: bold; background: rgba(2, 132, 199, 0.08); padding: 0 2px; border-radius: 2px; }
+    .sub-template-cm .cm-bracket { color: #6366f1 !important; }
+    .staff-perm-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+    .staff-perm-item {
+        display: flex;
+        align-items: center;
+        padding: 9px 12px;
+        background: var(--ui-surface-muted, rgba(128,128,128,0.06));
+        border: 1px solid var(--ui-border);
+        border-radius: 6px;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        user-select: none;
+    }
+    .staff-perm-item:hover {
+        border-color: var(--ui-primary);
+        background: var(--ui-primary-soft, rgba(37,99,235,0.08));
+    }
+    .staff-perm-item .ant-checkbox-wrapper {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        margin: 0 !important;
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--ui-text);
+        cursor: pointer;
+    }
+    .staff-perm-item .ant-checkbox {
+        margin-right: 8px;
+    }
+    [dir="rtl"] .staff-perm-item .ant-checkbox {
+        margin-right: 0;
+        margin-left: 8px;
+    }
     @media (min-width: 769px) {
         .ant-layout-content {
             margin: 24px 16px;
@@ -79,16 +189,16 @@
     }
 </style>
 <body>
-<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+<a-layout :class="themeSwitcher.currentTheme" id="app" v-cloak>
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <transition name="list" appear>
-                    <a-alert type="error" v-if="confAlerts.length>0" style="margin-bottom: 10px;"
-                             message='{{ i18n "secAlertTitle" }}'
-                             color="red"
-                             show-icon closable>
+            <a-spin :delay="500" :spinning="spinning" tip='{{ i18n "loading" }}'>
+                <transition appear name="list">
+                    <a-alert closable color="red" message='{{ i18n "secAlertTitle" }}'
+                             show-icon
+                             style="margin-bottom: 10px;"
+                             type="error" v-if="confAlerts.length>0">
                         <template slot="description">
                             <b>{{ i18n "secAlertConf" }}</b>
                             <ul>
@@ -97,27 +207,22 @@
                         </template>
                     </a-alert>
                 </transition>
-                <a-space direction="vertical">
+                <a-space direction="vertical" style="width: 100%;">
                     <a-card hoverable style="margin-bottom: .5rem; overflow-x: hidden;">
-                        <a-row style="display: flex; flex-wrap: wrap; align-items: center;">
-                            <a-col :xs="24" :sm="10" style="padding: 4px;">
-                                <a-space direction="horizontal">
-                                    <a-button type="primary" :disabled="saveBtnDisable" @click="updateAllSetting">{{
-                                        i18n "pages.settings.save" }}
-                                    </a-button>
-                                    <a-button type="danger" :disabled="!saveBtnDisable" @click="restartPanel">{{ i18n
-                                        "pages.settings.restartPanel" }}
-                                    </a-button>
-                                </a-space>
+                        <a-row class="panel-toolbar">
+                            <a-col :sm="10" :xs="24" class="panel-toolbar-actions">
+                                <div class="panel-action-row">
+                                    <a-button :disabled="saveBtnDisable" @click="updateAllSetting" icon="save" type="primary">{{ i18n "pages.settings.save" }}</a-button>
+                                    <a-button :disabled="!saveBtnDisable" @click="restartPanel" icon="reload" type="danger">{{ i18n "pages.settings.restartPanel" }}</a-button>
+                                </div>
                             </a-col>
-                            <a-col :xs="24" :sm="14">
+                            <a-col :sm="14" :xs="24" class="panel-toolbar-notice">
                                 <template>
-                                    <div>
+                                    <div class="panel-toolbar-notice-content">
                                         <a-back-top :target="() => document.getElementById('content-layout')"
                                                     visibility-height="200"></a-back-top>
-                                        <a-alert type="warning" style="float: right; width: fit-content"
-                                                 message='{{ i18n "pages.settings.infoDesc" }}'
-                                                 show-icon>
+                                        <a-alert message='{{ i18n "pages.settings.infoDesc" }}' show-icon
+                                                 class="panel-inline-notice" type="warning">
                                         </a-alert>
                                     </div>
                                 </template>
@@ -125,91 +230,89 @@
                         </a-row>
                     </a-card>
                     <a-tabs default-active-key="1">
-                        <a-tab-pane key="1" tab='{{ i18n "pages.settings.panelSettings"}}'>
+                        <a-tab-pane key="1" tab='{{ i18n "pages.settings.panelSettings" }}'>
                             <a-list item-layout="horizontal">
                                 <a-list-item>
                                     <a-row style="padding: 20px">
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.remarkModel"}}'>
-                                                <template slot="description">{{ i18n "pages.settings.sampleRemark"}}:
+                                            <a-list-item-meta title='{{ i18n "pages.settings.remarkModel" }}'>
+                                                <template slot="description">{{ i18n "pages.settings.sampleRemark" }}:
                                                     <i>#[[ remarkSample ]]</i></template>
                                             </a-list-item-meta>
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
                                             <a-input-group style="width: 100%;">
-                                                <a-select style="padding-right: .5rem; min-width: 80%; width: auto;"
+                                                <a-select :dropdown-class-name="themeSwitcher.currentTheme"
                                                           mode="multiple"
-                                                          v-model="remarkModel"
-                                                          :dropdown-class-name="themeSwitcher.currentTheme">
-                                                    <a-select-option v-for="(value, key) in remarkModels" :value="key">
+                                                          style="padding-right: .5rem; min-width: 80%; width: auto;"
+                                                          v-model="remarkModel">
+                                                    <a-select-option :value="key" v-for="(value, key) in remarkModels">
                                                         [[ value ]]
                                                     </a-select-option>
                                                 </a-select>
-                                                <a-select style="width: 20%;" v-model="remarkSeparator"
-                                                          :dropdown-class-name="themeSwitcher.currentTheme">
-                                                    <a-select-option v-for="key in remarkSeparators" :value="key">[[ key
-                                                        ]]
+                                                <a-select :dropdown-class-name="themeSwitcher.currentTheme" style="width: 20%;"
+                                                          v-model="remarkSeparator">
+                                                    <a-select-option :value="key" v-for="key in remarkSeparators">[[ key ]]
                                                     </a-select-option>
                                                 </a-select>
                                             </a-input-group>
                                         </a-col>
                                     </a-row>
                                 </a-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.panelListeningIP"}}'
-                                                   desc='{{ i18n "pages.settings.panelListeningIPDesc"}}'
-                                                   v-model="allSetting.webListen"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.panelListeningDomain"}}'
-                                                   desc='{{ i18n "pages.settings.panelListeningDomainDesc"}}'
-                                                   v-model="allSetting.webDomain"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.panelPort"}}'
-                                                   desc='{{ i18n "pages.settings.panelPortDesc"}}'
-                                                   v-model="allSetting.webPort" :min="1"
-                                                   :max="65531"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.publicKeyPath"}}'
-                                                   desc='{{ i18n "pages.settings.publicKeyPathDesc"}}'
-                                                   v-model="allSetting.webCertFile"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.privateKeyPath"}}'
-                                                   desc='{{ i18n "pages.settings.privateKeyPathDesc"}}'
-                                                   v-model="allSetting.webKeyFile"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.panelUrlPath"}}'
-                                                   desc='{{ i18n "pages.settings.panelUrlPathDesc"}}'
-                                                   v-model="allSetting.webBasePath"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.sessionMaxAge" }}'
-                                                   desc='{{ i18n "pages.settings.sessionMaxAgeDesc" }}'
-                                                   v-model="allSetting.sessionMaxAge" :min="60"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.pageSize" }}'
-                                                   desc='{{ i18n "pages.settings.pageSizeDesc" }}'
-                                                   v-model="allSetting.pageSize" :min="0" :step="5"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.expireTimeDiff" }}'
-                                                   desc='{{ i18n "pages.settings.expireTimeDiffDesc" }}'
-                                                   v-model="allSetting.expireDiff" :min="0"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.trafficDiff" }}'
-                                                   desc='{{ i18n "pages.settings.trafficDiffDesc" }}'
-                                                   v-model="allSetting.trafficDiff" :min="0"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.xrayCronJob"}}'
-                                                   desc='{{ i18n "pages.settings.xrayCronJobDesc"}}'
-                                                   v-model="allSetting.xrayCronJob" :min="0"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.autoDeleteDay"}}'
-                                                   desc='{{ i18n "pages.settings.autoDeleteDayDesc"}}'
-                                                   v-model="allSetting.autoDeleteDay" :min="0"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.timeZone"}}'
-                                                   desc='{{ i18n "pages.settings.timeZoneDesc"}}'
-                                                   v-model="allSetting.timeLocation"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.panelListeningIPDesc" }}' title='{{ i18n "pages.settings.panelListeningIP" }}'
+                                    type="text"
+                                    v-model="allSetting.webListen"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.panelListeningDomainDesc" }}' title='{{ i18n "pages.settings.panelListeningDomain" }}'
+                                    type="text"
+                                    v-model="allSetting.webDomain"></setting-list-item>
+                                <setting-list-item :max="65531" :min="1"
+                                    desc='{{ i18n "pages.settings.panelPortDesc" }}'
+                                    title='{{ i18n "pages.settings.panelPort" }}' type="number"
+                                    v-model="allSetting.webPort"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.publicKeyPathDesc" }}' title='{{ i18n "pages.settings.publicKeyPath" }}'
+                                    type="text"
+                                    v-model="allSetting.webCertFile"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.privateKeyPathDesc" }}' title='{{ i18n "pages.settings.privateKeyPath" }}'
+                                    type="text"
+                                    v-model="allSetting.webKeyFile"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.panelUrlPathDesc" }}' title='{{ i18n "pages.settings.panelUrlPath" }}'
+                                    type="text"
+                                    v-model="allSetting.webBasePath"></setting-list-item>
+                                <setting-list-item :min="60" desc='{{ i18n "pages.settings.sessionMaxAgeDesc" }}'
+                                    title='{{ i18n "pages.settings.sessionMaxAge" }}'
+                                    type="number" v-model="allSetting.sessionMaxAge"></setting-list-item>
+                                <setting-list-item :min="0" :step="5"
+                                    desc='{{ i18n "pages.settings.pageSizeDesc" }}'
+                                    title='{{ i18n "pages.settings.pageSize" }}' type="number" v-model="allSetting.pageSize"></setting-list-item>
+                                <setting-list-item :min="0" desc='{{ i18n "pages.settings.expireTimeDiffDesc" }}'
+                                    title='{{ i18n "pages.settings.expireTimeDiff" }}'
+                                    type="number" v-model="allSetting.expireDiff"></setting-list-item>
+                                <setting-list-item :min="0" desc='{{ i18n "pages.settings.trafficDiffDesc" }}'
+                                    title='{{ i18n "pages.settings.trafficDiff" }}'
+                                    type="number" v-model="allSetting.trafficDiff"></setting-list-item>
+                                <setting-list-item :min="0" desc='{{ i18n "pages.settings.xrayCronJobDesc" }}'
+                                    title='{{ i18n "pages.settings.xrayCronJob" }}'
+                                    type="number" v-model="allSetting.xrayCronJob"></setting-list-item>
+                                <setting-list-item :min="0" desc='{{ i18n "pages.settings.autoDeleteDayDesc" }}'
+                                    title='{{ i18n "pages.settings.autoDeleteDay" }}'
+                                    type="number" v-model="allSetting.autoDeleteDay"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.timeZoneDesc" }}' title='{{ i18n "pages.settings.timeZone" }}'
+                                    type="text"
+                                    v-model="allSetting.timeLocation"></setting-list-item>
                                 <a-list-item>
                                     <a-row style="padding: 20px">
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.datepicker"}}'>
-                                                <template slot="description">{{ i18n
-                                                    "pages.settings.datepickerDescription"}}
+                                            <a-list-item-meta title='{{ i18n "pages.settings.datepicker" }}'>
+                                                <template slot="description">{{ i18n "pages.settings.datepickerDescription" }}
                                                 </template>
                                             </a-list-item-meta>
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
                                             <template>
-                                                <a-select style="width: 100%"
-                                                          :dropdown-class-name="themeSwitcher.currentTheme"
+                                                <a-select :dropdown-class-name="themeSwitcher.currentTheme"
+                                                          style="width: 100%"
                                                           v-model="datepicker">
-                                                    <a-select-option v-for="item in datepickerList" :value="item.value">
+                                                    <a-select-option :value="item.value" v-for="item in datepickerList">
                                                         <span v-text="item.name"></span>
                                                     </a-select-option>
                                                 </a-select>
@@ -224,14 +327,14 @@
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
                                             <template>
-                                                <a-select ref="selectLang"
-                                                          v-model="lang"
+                                                <a-select :dropdown-class-name="themeSwitcher.currentTheme"
                                                           @change="setLang(lang)"
-                                                          :dropdown-class-name="themeSwitcher.currentTheme"
-                                                          style="width: 100%">
-                                                    <a-select-option :value="l.value" :label="l.value"
-                                                                     v-for="l in supportLangs">
-                                                        <span role="img" :aria-label="l.name" v-text="l.icon"></span>
+                                                          ref="selectLang"
+                                                          style="width: 100%"
+                                                          v-model="lang">
+                                                    <a-select-option :label="l.value" :value="l.value"
+                                                        v-for="l in supportLangs">
+                                                        <span :aria-label="l.name" role="img" v-text="l.icon"></span>
                                                         &nbsp;&nbsp; <span v-text="l.name"></span>
                                                     </a-select-option>
                                                 </a-select>
@@ -239,46 +342,141 @@
                                         </a-col>
                                     </a-row>
                                 </a-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.showInsecureWarningDesc" }}' title='{{ i18n "pages.settings.showInsecureWarning" }}'
+                                    type="switch"
+                                    v-model="allSetting.showInsecureWarning"></setting-list-item>
+                                <a-list-item style="padding: 20px;">
+                                    <div style="width: 100%;">
+                                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                                            <div>
+                                                <div style="font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+                                                    <a-icon type="database" style="color: var(--ui-primary); font-size: 18px;"></a-icon>
+                                                    {{ i18n "pages.settings.databaseMaintenance" }}
+                                                </div>
+                                                <div style="font-size: 12px; color: var(--ui-text-muted); margin-top: 4px;">
+                                                    {{ i18n "pages.settings.databaseMaintenanceDesc" }}
+                                                </div>
+                                            </div>
+                                            <a-button size="small" icon="sync" :spin="dbStatusLoading" @click="fetchDBStatus">
+                                                {{ i18n "pages.settings.refreshDbStatus" }}
+                                            </a-button>
+                                        </div>
+
+                                        <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 14px; margin-bottom: 14px;">
+                                            <a-row :gutter="[16, 12]" type="flex" align="middle">
+                                                <a-col :xs="12" :sm="6">
+                                                    <div style="font-size: 11px; color: var(--ui-text-muted); text-transform: uppercase;">{{ i18n "pages.settings.dbSize" }}</div>
+                                                    <div style="font-size: 15px; font-weight: 700; margin-top: 2px;">[[ dbStatus.sizeFormatted || '0 B' ]]</div>
+                                                </a-col>
+                                                <a-col :xs="12" :sm="6">
+                                                    <div style="font-size: 11px; color: var(--ui-text-muted); text-transform: uppercase;">{{ i18n "pages.settings.dbWalSize" }}</div>
+                                                    <div style="font-size: 15px; font-weight: 700; margin-top: 2px;">[[ dbStatus.walSizeFormatted || '0 B' ]]</div>
+                                                </a-col>
+                                                <a-col :xs="12" :sm="6">
+                                                    <div style="font-size: 11px; color: var(--ui-text-muted); text-transform: uppercase;">{{ i18n "pages.settings.dbIntegrity" }}</div>
+                                                    <div style="margin-top: 2px;">
+                                                        <a-tag :color="dbIntegrityTagColor">
+                                                            <a-icon :type="dbIntegrityIconType" :spin="!dbStatus.integrityCheck"></a-icon>
+                                                            [[ dbStatus.integrityCheck || 'checking' ]]
+                                                        </a-tag>
+                                                    </div>
+                                                </a-col>
+                                                <a-col :xs="12" :sm="6">
+                                                    <div style="font-size: 11px; color: var(--ui-text-muted); text-transform: uppercase;">{{ i18n "pages.settings.corruptedRows" }}</div>
+                                                    <div style="margin-top: 2px;">
+                                                        <a-tag :color="dbStatus.corruptedRows > 0 ? 'orange' : 'green'">
+                                                            [[ dbStatus.corruptedRows ]]
+                                                        </a-tag>
+                                                    </div>
+                                                </a-col>
+                                            </a-row>
+                                        </div>
+
+                                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                                            <a-tooltip>
+                                                <template slot="title">{{ i18n "pages.settings.optimizeDbDesc" }}</template>
+                                                <a-button type="primary" icon="thunderbolt" :loading="dbOptimizing" @click="optimizeDatabase">
+                                                    {{ i18n "pages.settings.optimizeDb" }}
+                                                </a-button>
+                                            </a-tooltip>
+
+                                            <a-popconfirm :overlay-class-name="themeSwitcher.currentTheme"
+                                                @confirm="vacuumDatabase"
+                                                cancel-text='{{ i18n "cancel" }}'
+                                                ok-text='{{ i18n "confirm" }}'
+                                                title='{{ i18n "pages.settings.vacuumDbConfirm" }}'>
+                                                <a-tooltip>
+                                                    <template slot="title">{{ i18n "pages.settings.vacuumDbDesc" }}</template>
+                                                    <a-button icon="inbox" :loading="dbVacuuming">{{ i18n "pages.settings.vacuumDb" }}</a-button>
+                                                </a-tooltip>
+                                            </a-popconfirm>
+
+                                            <a-popconfirm :overlay-class-name="themeSwitcher.currentTheme"
+                                                @confirm="cleanDatabase"
+                                                cancel-text='{{ i18n "cancel" }}'
+                                                ok-text='{{ i18n "delete" }}'
+                                                ok-type="danger"
+                                                title='{{ i18n "pages.settings.cleanCorruptedRowsConfirm" }}'>
+                                                <a-tooltip>
+                                                    <template slot="title">{{ i18n "pages.settings.cleanCorruptedRowsDesc" }}</template>
+                                                    <a-button type="danger" icon="tool" :loading="dbCleaning">{{ i18n "pages.settings.cleanCorruptedRows" }}</a-button>
+                                                </a-tooltip>
+                                            </a-popconfirm>
+
+                                            <a-popconfirm :overlay-class-name="themeSwitcher.currentTheme"
+                                                @confirm="factoryResetDatabase"
+                                                cancel-text='{{ i18n "cancel" }}'
+                                                ok-text='{{ i18n "confirm" }}'
+                                                ok-type="danger"
+                                                title='{{ i18n "pages.settings.factoryResetConfirm" }}'>
+                                                <a-tooltip>
+                                                    <template slot="title">{{ i18n "pages.settings.factoryResetDesc" }}</template>
+                                                    <a-button type="danger" icon="warning" :loading="dbFactoryResetting">{{ i18n "pages.settings.factoryReset" }}</a-button>
+                                                </a-tooltip>
+                                            </a-popconfirm>
+                                        </div>
+                                    </div>
+                                </a-list-item>
                             </a-list>
                         </a-tab-pane>
-                        <a-tab-pane key="2" tab='{{ i18n "pages.settings.securitySettings"}}' style="padding: 20px;">
-                            <a-divider>{{ i18n "pages.settings.security.admin"}}</a-divider>
-                            <a-form layout="horizontal" :colon="false" style="float: left; margin-bottom: 2rem;"
-                                    :label-col="{ md: {span:10} }" :wrapper-col="{ md: {span:14} }">
-                                <a-form-item label='{{ i18n "pages.settings.oldUsername"}}'>
+                        <a-tab-pane key="2" style="padding: 20px;" tab='{{ i18n "pages.settings.securitySettings" }}'>
+                            <a-divider>{{ i18n "pages.settings.security.admin" }}</a-divider>
+                            <a-form :colon="false" :label-col="{ md: {span:10} }" :wrapper-col="{ md: {span:14} }"
+                                    layout="horizontal" style="float: left; margin-bottom: 2rem;">
+                                <a-form-item label='{{ i18n "pages.settings.oldUsername" }}'>
                                     <a-input autocomplete="username" v-model="user.oldUsername"></a-input>
                                 </a-form-item>
-                                <a-form-item label='{{ i18n "pages.settings.currentPassword"}}'>
+                                <a-form-item label='{{ i18n "pages.settings.currentPassword" }}'>
                                     <password-input autocomplete="current-password"
-                                                    v-model="user.oldPassword"></password-input>
+                                        v-model="user.oldPassword"></password-input>
                                 </a-form-item>
-                                <a-form-item label='{{ i18n "pages.settings.newUsername"}}'>
+                                <a-form-item label='{{ i18n "pages.settings.newUsername" }}'>
                                     <a-input v-model="user.newUsername"></a-input>
                                 </a-form-item>
-                                <a-form-item label='{{ i18n "pages.settings.newPassword"}}'>
+                                <a-form-item label='{{ i18n "pages.settings.newPassword" }}'>
                                     <password-input autocomplete="new-password"
-                                                    v-model="user.newPassword"></password-input>
+                                        v-model="user.newPassword"></password-input>
                                 </a-form-item>
                                 <a-form-item label=" ">
-                                    <a-button type="primary" @click="updateUser">{{ i18n "confirm" }}</a-button>
+                                    <a-button @click="updateUser" type="primary">{{ i18n "confirm" }}</a-button>
                                 </a-form-item>
                             </a-form>
-                            <a-divider>{{ i18n "pages.settings.security.secret"}}</a-divider>
+                            <a-divider>{{ i18n "pages.settings.security.secret" }}</a-divider>
                             <a-form style="padding: 0 20px;">
                                 <a-list-item>
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.security.loginSecurity" }}'
-                                                              description='{{ i18n "pages.settings.security.loginSecurityDesc" }}'>
+                                            <a-list-item-meta description='{{ i18n "pages.settings.security.loginSecurityDesc" }}'
+                                                title='{{ i18n "pages.settings.security.loginSecurity" }}'>
                                             </a-list-item-meta>
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
                                             <template>
                                                 <a-switch @change="toggleToken(allSetting.secretEnable)"
                                                           v-model="allSetting.secretEnable"></a-switch>
-                                                <a-icon style="margin-left: 1rem;" v-if="allSetting.secretEnable"
-                                                        :spin="this.changeSecret" type="sync"
-                                                        @click="getNewSecret"></a-icon>
+                                                <a-icon :spin="this.changeSecret" @click="getNewSecret"
+                                                        style="margin-left: 1rem;" type="sync"
+                                                        v-if="allSetting.secretEnable"></a-icon>
                                             </template>
                                         </a-col>
                                     </a-row>
@@ -286,54 +484,65 @@
                                 <a-list-item>
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.security.secretToken" }}'
-                                                              description='{{ i18n "pages.settings.security.secretTokenDesc" }}'>
+                                            <a-list-item-meta description='{{ i18n "pages.settings.security.secretTokenDesc" }}'
+                                                title='{{ i18n "pages.settings.security.secretToken" }}'>
                                             </a-list-item-meta>
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
                                             <template>
-                                                <a-textarea type="text" :disabled="!allSetting.secretEnable"
+                                                <a-textarea :disabled="!allSetting.secretEnable" type="text"
                                                             v-model="user.loginSecret"></a-textarea>
                                             </template>
                                         </a-col>
                                     </a-row>
                                 </a-list-item>
-                                <a-button type="primary" :loading="this.changeSecret" @click="updateSecret">{{ i18n
-                                    "confirm" }}
-                                </a-button>
+                                <a-row style="margin-top: 8px;">
+                                    <a-col :lg="24" :xl="{ span: 12, offset: 12 }">
+                                        <a-button :loading="this.changeSecret" @click="updateSecret" type="primary">{{ i18n "confirm" }}</a-button>
+                                    </a-col>
+                                </a-row>
                             </a-form>
                         </a-tab-pane>
-                        <a-tab-pane key="3" tab='{{ i18n "pages.settings.TGBotSettings"}}'>
+                        <a-tab-pane key="3" tab='{{ i18n "pages.settings.TGBotSettings" }}'>
                             <a-list item-layout="horizontal">
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.telegramBotEnable" }}'
-                                                   desc='{{ i18n "pages.settings.telegramBotEnableDesc" }}'
-                                                   v-model="allSetting.tgBotEnable"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.telegramToken"}}'
-                                                   desc='{{ i18n "pages.settings.telegramTokenDesc"}}'
-                                                   v-model="allSetting.tgBotToken"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.telegramChatId"}}'
-                                                   desc='{{ i18n "pages.settings.telegramChatIdDesc"}}'
-                                                   v-model="allSetting.tgBotChatId"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.telegramNotifyTime"}}'
-                                                   desc='{{ i18n "pages.settings.telegramNotifyTimeDesc"}}'
-                                                   v-model="allSetting.tgRunTime"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.tgNotifyBackup" }}'
-                                                   desc='{{ i18n "pages.settings.tgNotifyBackupDesc" }}'
-                                                   v-model="allSetting.tgBotBackup"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.tgNotifyLogin" }}'
-                                                   desc='{{ i18n "pages.settings.tgNotifyLoginDesc" }}'
-                                                   v-model="allSetting.tgBotLoginNotify"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.tgNotifyCpu" }}'
-                                                   desc='{{ i18n "pages.settings.tgNotifyCpuDesc" }}'
-                                                   v-model="allSetting.tgCpu" :min="0" :max="100"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.telegramProxy"}}'
-                                                   desc='{{ i18n "pages.settings.telegramProxyDesc"}}'
-                                                   v-model="allSetting.tgBotProxy"
-                                                   placeholder="socks5://user:pass@host:port"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.telegramAPIServer"}}'
-                                                   desc='{{ i18n "pages.settings.telegramAPIServerDesc"}}'
-                                                   v-model="allSetting.tgBotAPIServer"
-                                                   placeholder="https://api.example.com"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.telegramBotEnableDesc" }}' title='{{ i18n "pages.settings.telegramBotEnable" }}'
+                                    type="switch"
+                                    v-model="allSetting.tgBotEnable"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.telegramTokenDesc" }}' title='{{ i18n "pages.settings.telegramToken" }}'
+                                    type="text"
+                                    v-model="allSetting.tgBotToken"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.telegramChatIdDesc" }}' title='{{ i18n "pages.settings.telegramChatId" }}'
+                                    type="text"
+                                    v-model="allSetting.tgBotChatId"></setting-list-item>
+                                <setting-list-item desc='Telegram Supergroup Thread/Topic ID (0 for default)' title='Telegram Topic ID'
+                                    type="number"
+                                    v-model="allSetting.tgBotTopicId"></setting-list-item>
+                                <setting-list-item desc='Only send notifications without processing user commands' title='Telegram Bot Notify Only'
+                                    type="switch"
+                                    v-model="allSetting.tgBotNotifyOnly"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.telegramNotifyTimeDesc" }}' title='{{ i18n "pages.settings.telegramNotifyTime" }}'
+                                    type="text"
+                                    v-model="allSetting.tgRunTime"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.tgNotifyBackupDesc" }}' title='{{ i18n "pages.settings.tgNotifyBackup" }}'
+                                    type="switch"
+                                    v-model="allSetting.tgBotBackup"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.tgNotifyLoginDesc" }}' title='{{ i18n "pages.settings.tgNotifyLogin" }}'
+                                    type="switch"
+                                    v-model="allSetting.tgBotLoginNotify"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.tgBotCpuNotifyDesc" }}' title='{{ i18n "pages.settings.tgBotCpuNotify" }}'
+                                    type="switch"
+                                    v-model="allSetting.tgBotCpuNotify"></setting-list-item>
+                                <setting-list-item v-if="allSetting.tgBotCpuNotify" :max="100" :min="0"
+                                    desc='{{ i18n "pages.settings.tgNotifyCpuDesc" }}'
+                                    title='{{ i18n "pages.settings.tgNotifyCpu" }}' type="number" v-model="allSetting.tgCpu"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.telegramProxyDesc" }}' placeholder="socks5://user:pass@host:port"
+                                    title='{{ i18n "pages.settings.telegramProxy" }}'
+                                    type="text"
+                                    v-model="allSetting.tgBotProxy"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.telegramAPIServerDesc" }}' placeholder="https://api.example.com"
+                                    title='{{ i18n "pages.settings.telegramAPIServer" }}'
+                                    type="text"
+                                    v-model="allSetting.tgBotAPIServer"></setting-list-item>
                                 <a-list-item>
                                     <a-row style="padding: 20px">
                                         <a-col :lg="24" :xl="12">
@@ -341,12 +550,12 @@
                                         </a-col>
                                         <a-col :lg="24" :xl="12">
                                             <template>
-                                                <a-select ref="selectBotLang" v-model="allSetting.tgLang"
-                                                          :dropdown-class-name="themeSwitcher.currentTheme"
-                                                          style="width: 100%">
-                                                    <a-select-option :value="l.value" :label="l.value"
-                                                                     v-for="l in supportLangs">
-                                                        <span role="img" :aria-label="l.name" v-text="l.icon"></span>
+                                                <a-select :dropdown-class-name="themeSwitcher.currentTheme" ref="selectBotLang"
+                                                          style="width: 100%"
+                                                          v-model="allSetting.tgLang">
+                                                    <a-select-option :label="l.value" :value="l.value"
+                                                        v-for="l in supportLangs">
+                                                        <span :aria-label="l.name" role="img" v-text="l.icon"></span>
                                                         &nbsp;&nbsp; <span v-text="l.name"></span>
                                                     </a-select-option>
                                                 </a-select>
@@ -358,68 +567,97 @@
                         </a-tab-pane>
                         <a-tab-pane key="4" tab='{{ i18n "pages.settings.subSettings" }}'>
                             <a-list item-layout="horizontal">
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.subEnable"}}'
-                                                   desc='{{ i18n "pages.settings.subEnableDesc"}}'
-                                                   v-model="allSetting.subEnable"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.subEncrypt"}}'
-                                                   desc='{{ i18n "pages.settings.subEncryptDesc"}}'
-                                                   v-model="allSetting.subEncrypt"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.subUI"}}'
-                                                   desc='{{ i18n "pages.settings.subUIDesc"}}'
-                                                   v-model="allSetting.subCustomUI"></setting-list-item>
-                                <setting-list-item type="switch" title='{{ i18n "pages.settings.subShowInfo"}}'
-                                                   desc='{{ i18n "pages.settings.subShowInfoDesc"}}'
-                                                   v-model="allSetting.subShowInfo"></setting-list-item>
-                                <setting-list-item type="switch"
-                                                   title='{{ i18n "pages.settings.clientSynchronization" }}'
-                                                   desc='{{ i18n "pages.settings.clientSynchronizationDesc" }}'
-                                                   v-model="allSetting.syncClients"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subTitle"}}'
-                                                   desc='{{ i18n "pages.settings.subTitleDesc"}}'
-                                                   v-model="allSetting.subTitle"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subListen"}}'
-                                                   desc='{{ i18n "pages.settings.subListenDesc"}}'
-                                                   v-model="allSetting.subListen"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subDomain"}}'
-                                                   desc='{{ i18n "pages.settings.subDomainDesc"}}'
-                                                   v-model="allSetting.subDomain"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.subPort"}}'
-                                                   desc='{{ i18n "pages.settings.subPortDesc"}}'
-                                                   v-model.number="allSetting.subPort" :min="1"
-                                                   :max="65531"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subPath"}}'
-                                                   desc='{{ i18n "pages.settings.subPathDesc"}}'
-                                                   v-model="allSetting.subPath"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subCertPath"}}'
-                                                   desc='{{ i18n "pages.settings.subCertPathDesc"}}'
-                                                   v-model="allSetting.subCertFile"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subKeyPath"}}'
-                                                   desc='{{ i18n "pages.settings.subKeyPathDesc"}}'
-                                                   v-model="allSetting.subKeyFile"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subURI"}}'
-                                                   desc='{{ i18n "pages.settings.subURIDesc"}}'
-                                                   v-model="allSetting.subURI"
-                                                   placeholder="(http|https)://domain[:port]/path/"></setting-list-item>
-                                <setting-list-item type="number" title='{{ i18n "pages.settings.subUpdates"}}'
-                                                   desc='{{ i18n "pages.settings.subUpdatesDesc"}}'
-                                                   v-model="allSetting.subUpdates" :min="1"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subEnableDesc" }}' title='{{ i18n "pages.settings.subEnable" }}'
+                                    type="switch"
+                                    v-model="allSetting.subEnable"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subEncryptDesc" }}' title='{{ i18n "pages.settings.subEncrypt" }}'
+                                    type="switch"
+                                    v-model="allSetting.subEncrypt"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subUIDesc" }}' title='{{ i18n "pages.settings.subUI" }}'
+                                    type="switch"
+                                    v-model="allSetting.subCustomUI"></setting-list-item>
+                                 <a-list-item style="padding: 16px 20px;">
+                                     <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; flex-wrap: wrap; gap: 12px;">
+                                         <div>
+                                             <div style="font-weight: 600; font-size: 14px;">
+                                                 {{ i18n "pages.settings.subTemplateManagerTitle" }}
+                                             </div>
+                                             <div style="font-size: 12px; color: var(--ui-text-muted); margin-top: 4px;">
+                                                 {{ i18n "pages.settings.subTemplateManagerDesc" }}
+                                             </div>
+                                         </div>
+                                         <div style="display: flex; align-items: center; gap: 8px;">
+                                             <a-tag :color="subTemplateModal.isCustom ? 'green' : 'blue'">
+                                                 [[ subTemplateModal.isCustom ? '{{ i18n "pages.settings.subTemplateManagerTagCustom" }}' : '{{ i18n "pages.settings.subTemplateManagerTagDefault" }}' ]]
+                                             </a-tag>
+                                             <a-button type="primary" icon="setting" @click="openSubTemplateModal">
+                                                 {{ i18n "pages.settings.subTemplateManagerBtn" }}
+                                             </a-button>
+                                         </div>
+                                     </div>
+                                 </a-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subShowInfoDesc" }}' title='{{ i18n "pages.settings.subShowInfo" }}'
+                                    type="switch"
+                                    v-model="allSetting.subShowInfo"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.clientSynchronizationDesc" }}'
+                                    title='{{ i18n "pages.settings.clientSynchronization" }}'
+                                    type="switch"
+                                    v-model="allSetting.syncClients"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subTitleDesc" }}' title='{{ i18n "pages.settings.subTitle" }}'
+                                    type="text"
+                                    v-model="allSetting.subTitle"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subSupportUrlDesc" }}' title='{{ i18n "pages.settings.subSupportUrl" }}'
+                                    type="text"
+                                    v-model="allSetting.subSupportUrl"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subProfileUrlDesc" }}' title='{{ i18n "pages.settings.subProfileUrl" }}'
+                                    type="text"
+                                    v-model="allSetting.subProfileUrl"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subAnnounceDesc" }}' title='{{ i18n "pages.settings.subAnnounce" }}'
+                                    type="text"
+                                    v-model="allSetting.subAnnounce"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subListenDesc" }}' title='{{ i18n "pages.settings.subListen" }}'
+                                    type="text"
+                                    v-model="allSetting.subListen"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subDomainDesc" }}' title='{{ i18n "pages.settings.subDomain" }}'
+                                    type="text"
+                                    v-model="allSetting.subDomain"></setting-list-item>
+                                <setting-list-item :max="65531" :min="1"
+                                    desc='{{ i18n "pages.settings.subPortDesc" }}'
+                                    title='{{ i18n "pages.settings.subPort" }}' type="number"
+                                    v-model.number="allSetting.subPort"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subPathDesc" }}' title='{{ i18n "pages.settings.subPath" }}'
+                                    type="text"
+                                    v-model="allSetting.subPath"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subCertPathDesc" }}' title='{{ i18n "pages.settings.subCertPath" }}'
+                                    type="text"
+                                    v-model="allSetting.subCertFile"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subKeyPathDesc" }}' title='{{ i18n "pages.settings.subKeyPath" }}'
+                                    type="text"
+                                    v-model="allSetting.subKeyFile"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subURIDesc" }}' placeholder="(http|https)://domain[:port]/path/"
+                                    title='{{ i18n "pages.settings.subURI" }}'
+                                    type="text"
+                                    v-model="allSetting.subURI"></setting-list-item>
+                                <setting-list-item :min="1" desc='{{ i18n "pages.settings.subUpdatesDesc" }}'
+                                    title='{{ i18n "pages.settings.subUpdates" }}'
+                                    type="number" v-model="allSetting.subUpdates"></setting-list-item>
                             </a-list>
                         </a-tab-pane>
                         <a-tab-pane key="5" tab='{{ i18n "pages.settings.subSettings" }} Json'
                                     v-if="allSetting.subEnable">
                             <a-list item-layout="horizontal">
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subPath"}}'
-                                                   desc='{{ i18n "pages.settings.subPathDesc"}}'
-                                                   v-model="allSetting.subJsonPath"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.settings.subURI"}}'
-                                                   desc='{{ i18n "pages.settings.subURIDesc"}}'
-                                                   v-model="allSetting.subJsonURI"
-                                                   placeholder="(http|https)://domain[:port]/path/"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subPathDesc" }}' title='{{ i18n "pages.settings.subPath" }}'
+                                    type="text"
+                                    v-model="allSetting.subJsonPath"></setting-list-item>
+                                <setting-list-item desc='{{ i18n "pages.settings.subURIDesc" }}' placeholder="(http|https)://domain[:port]/path/"
+                                    title='{{ i18n "pages.settings.subURI" }}'
+                                    type="text"
+                                    v-model="allSetting.subJsonURI"></setting-list-item>
                                 <a-list-item style="padding: 20px">
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.fragment"}}'>
-                                                <template slot="description">{{ i18n "pages.settings.fragmentDesc"}}
+                                            <a-list-item-meta title='{{ i18n "pages.settings.fragment" }}'>
+                                                <template slot="description">{{ i18n "pages.settings.fragmentDesc" }}
                                                 </template>
                                             </a-list-item-meta>
                                         </a-col>
@@ -427,18 +665,21 @@
                                             <a-switch v-model="fragment"></a-switch>
                                         </a-col>
                                     </a-row>
-                                    <a-collapse v-if="fragment" style="margin-top: 14px;">
-                                        <a-collapse-panel header='{{ i18n "pages.settings.fragmentSett"}}'
-                                                          v-if="fragment">
-                                            <setting-list-item style="padding: 10px 20px" type="text" title='Packets'
-                                                               v-model="fragmentPackets"
-                                                               placeholder="1-1 | 1-3 | tlshello | ..."></setting-list-item>
-                                            <setting-list-item style="padding: 10px 20px" type="text" title='Length'
-                                                               v-model="fragmentLength"
-                                                               placeholder="100-200"></setting-list-item>
-                                            <setting-list-item style="padding: 10px 20px" type="text" title='Interval'
-                                                               v-model="fragmentInterval"
-                                                               placeholder="10-20"></setting-list-item>
+                                    <a-collapse style="margin-top: 14px;" v-if="fragment">
+                                        <a-collapse-panel header='{{ i18n "pages.settings.fragmentSett" }}'
+                                            v-if="fragment">
+                                            <setting-list-item placeholder="1-1 | 1-3 | tlshello | ..." style="padding: 10px 20px" title='Packets'
+                                                type="text"
+                                                v-model="fragmentPackets"></setting-list-item>
+                                            <setting-list-item placeholder="100-200" style="padding: 10px 20px" title='Length'
+                                                type="text"
+                                                v-model="fragmentLength"></setting-list-item>
+                                            <setting-list-item placeholder="10-20" style="padding: 10px 20px" title='Interval'
+                                                type="text"
+                                                v-model="fragmentInterval"></setting-list-item>
+                                            <setting-list-item placeholder="300-400" style="padding: 10px 20px" title='MaxSplit'
+                                                type="text"
+                                                v-model="fragmentMaxSplit"></setting-list-item>
                                         </a-collapse-panel>
                                     </a-collapse>
                                 </a-list-item>
@@ -446,7 +687,7 @@
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
                                             <a-list-item-meta title='Noises'>
-                                                <template slot="description">{{ i18n "pages.settings.noisesDesc"}}
+                                                <template slot="description">{{ i18n "pages.settings.noisesDesc" }}
                                                 </template>
                                             </a-list-item-meta>
                                         </a-col>
@@ -454,21 +695,21 @@
                                             <a-switch v-model="noises"></a-switch>
                                         </a-col>
                                     </a-row>
-                                    <a-collapse v-if="noises" style="margin-top: 14px;">
-                                        <a-collapse-panel v-for="(noise, index) in noisesArray" :key="index"
-                                                          :header="`Noise ${index + 1}`">
+                                    <a-collapse style="margin-top: 14px;" v-if="noises">
+                                        <a-collapse-panel :header="`Noise ${index + 1}`" :key="index"
+                                            v-for="(noise, index) in noisesArray">
                                             <a-list-item style="padding: 10px 20px">
                                                 <a-row>
                                                     <a-col :lg="24" :xl="12">
                                                         <a-list-item-meta title='Type'></a-list-item-meta>
                                                     </a-col>
                                                     <a-col :lg="24" :xl="12">
-                                                        <a-select :value="noise.type" style="width: 100%"
-                                                                  :dropdown-class-name="themeSwitcher.currentTheme"
-                                                                  @change="(value) => updateNoiseType(index, value)">
-                                                            <a-select-option :value="p" :label="p"
-                                                                             v-for="p in ['rand', 'base64', 'str', 'hex']"
-                                                                             :key="p">
+                                                        <a-select :dropdown-class-name="themeSwitcher.currentTheme" :value="noise.type"
+                                                                  @change="(value) => updateNoiseType(index, value)"
+                                                                  style="width: 100%">
+                                                            <a-select-option :key="p" :label="p"
+                                                                :value="p"
+                                                                v-for="p in ['rand', 'base64', 'str', 'hex']">
                                                                 [[ p ]]
                                                             </a-select-option>
                                                         </a-select>
@@ -481,40 +722,37 @@
                                                         <a-list-item-meta title='Apply To'></a-list-item-meta>
                                                     </a-col>
                                                     <a-col :lg="24" :xl="12">
-                                                        <a-select :value="noise.applyTo" style="width: 100%"
-                                                                  :dropdown-class-name="themeSwitcher.currentTheme"
-                                                                  @change="(value) => updateNoiseApplyTo(index, value)">
-                                                            <a-select-option :value="p" :label="p"
-                                                                             v-for="p in ['ip', 'ipv4', 'ipv6']"
-                                                                             :key="p">
+                                                        <a-select :dropdown-class-name="themeSwitcher.currentTheme" :value="noise.applyTo"
+                                                                  @change="(value) => updateNoiseApplyTo(index, value)"
+                                                                  style="width: 100%">
+                                                            <a-select-option :key="p" :label="p"
+                                                                :value="p"
+                                                                v-for="p in ['ip', 'ipv4', 'ipv6']">
                                                                 [[ p ]]
                                                             </a-select-option>
                                                         </a-select>
                                                     </a-col>
                                                 </a-row>
                                             </a-list-item>
-                                            <setting-list-item style="padding: 10px 20px" type="text" title='Packet'
-                                                               :value="noise.packet"
-                                                               @input="(value) => updateNoisePacket(index, value)"
-                                                               placeholder="5-10"></setting-list-item>
-                                            <setting-list-item style="padding: 10px 20px" type="text" title='Delay (ms)'
-                                                               :value="noise.delay"
-                                                               @input="(value) => updateNoiseDelay(index, value)"
-                                                               placeholder="10-20"></setting-list-item>
-                                            <a-button v-if="noisesArray.length > 1" type="danger"
-                                                      @click="removeNoise(index)">Remove
-                                            </a-button>
+                                            <setting-list-item :value="noise.packet" @input="(value) => updateNoisePacket(index, value)" placeholder="5-10"
+                                                               style="padding: 10px 20px"
+                                                               title='Packet'
+                                                               type="text"></setting-list-item>
+                                            <setting-list-item :value="noise.delay" @input="(value) => updateNoiseDelay(index, value)" placeholder="10-20"
+                                                               style="padding: 10px 20px"
+                                                               title='Delay (ms)'
+                                                               type="text"></setting-list-item>
+                                            <a-button @click="removeNoise(index)" type="danger"
+                                                      v-if="noisesArray.length > 1">Remove</a-button>
                                         </a-collapse-panel>
                                     </a-collapse>
-                                    <a-button v-if="noises" type="primary" @click="addNoise" style="margin-top: 10px">
-                                        Add Noise
-                                    </a-button>
+                                    <a-button @click="addNoise" style="margin-top: 10px" type="primary" v-if="noises">Add Noise</a-button>
                                 </a-list-item>
                                 <a-list-item style="padding: 20px">
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.mux"}}'>
-                                                <template slot="description">{{ i18n "pages.settings.muxDesc"}}
+                                            <a-list-item-meta title='{{ i18n "pages.settings.mux" }}'>
+                                                <template slot="description">{{ i18n "pages.settings.muxDesc" }}
                                                 </template>
                                             </a-list-item-meta>
                                         </a-col>
@@ -522,24 +760,24 @@
                                             <a-switch v-model="enableMux"></a-switch>
                                         </a-col>
                                     </a-row>
-                                    <a-collapse v-if="enableMux" style="margin-top: 14px;">
-                                        <a-collapse-panel header='{{ i18n "pages.settings.muxSett"}}'>
-                                            <setting-list-item style="padding: 10px 20px" type="number"
-                                                               title='Concurrency' v-model="muxConcurrency" :min="-1"
-                                                               :max="1024"></setting-list-item>
-                                            <setting-list-item style="padding: 10px 20px" type="number"
-                                                               title='xudp Concurrency' v-model="muxXudpConcurrency"
-                                                               :min="-1" :max="1024"></setting-list-item>
+                                    <a-collapse style="margin-top: 14px;" v-if="enableMux">
+                                        <a-collapse-panel header='{{ i18n "pages.settings.muxSett" }}'>
+                                            <setting-list-item :max="1024" :min="-1"
+                                                style="padding: 10px 20px" title='Concurrency' type="number"
+                                                v-model="muxConcurrency"></setting-list-item>
+                                            <setting-list-item :max="1024" :min="-1"
+                                                style="padding: 10px 20px" title='xudp Concurrency'
+                                                type="number" v-model="muxXudpConcurrency"></setting-list-item>
                                             <a-list-item style="padding: 10px 20px">
                                                 <a-row>
                                                     <a-col :lg="24" :xl="12">
                                                         <a-list-item-meta title='xudp UDP 443'></a-list-item-meta>
                                                     </a-col>
                                                     <a-col :lg="24" :xl="12">
-                                                        <a-select v-model="muxXudpProxyUDP443" style="width: 100%"
-                                                                  :dropdown-class-name="themeSwitcher.currentTheme">
-                                                            <a-select-option :value="p" :label="p"
-                                                                             v-for="p in ['reject', 'allow', 'skip']">
+                                                        <a-select :dropdown-class-name="themeSwitcher.currentTheme" style="width: 100%"
+                                                                  v-model="muxXudpProxyUDP443">
+                                                            <a-select-option :label="p" :value="p"
+                                                                v-for="p in ['reject', 'allow', 'skip']">
                                                                 [[ p ]]
                                                             </a-select-option>
                                                         </a-select>
@@ -552,8 +790,8 @@
                                 <a-list-item style="padding: 20px">
                                     <a-row>
                                         <a-col :lg="24" :xl="12">
-                                            <a-list-item-meta title='{{ i18n "pages.settings.direct"}}'>
-                                                <template slot="description">{{ i18n "pages.settings.directDesc"}}
+                                            <a-list-item-meta title='{{ i18n "pages.settings.direct" }}'>
+                                                <template slot="description">{{ i18n "pages.settings.directDesc" }}
                                                 </template>
                                             </a-list-item-meta>
                                         </a-col>
@@ -561,8 +799,8 @@
                                             <a-switch v-model="enableDirect"></a-switch>
                                         </a-col>
                                     </a-row>
-                                    <a-collapse v-if="enableDirect" style="margin-top: 14px;">
-                                        <a-collapse-panel header='{{ i18n "pages.settings.direct"}}'>
+                                    <a-collapse style="margin-top: 14px;" v-if="enableDirect">
+                                        <a-collapse-panel header='{{ i18n "pages.settings.direct" }}'>
                                             <a-list-item>
                                                 <a-row style="padding: 0 20px">
                                                     <a-col :lg="24" :xl="12">
@@ -570,12 +808,11 @@
                                                                 title='{{ i18n "pages.xray.directips" }}'/>
                                                     </a-col>
                                                     <a-col :lg="24" :xl="12">
-                                                        <a-select mode="tags" style="width: 100%"
-                                                                  v-model="directIPs"
-                                                                  :dropdown-class-name="themeSwitcher.currentTheme">
-                                                            <a-select-option :value="p.value" :label="p.label"
-                                                                             v-for="p in directIPsOptions"> [[ p.label
-                                                                ]]
+                                                        <a-select :dropdown-class-name="themeSwitcher.currentTheme" mode="tags"
+                                                                  style="width: 100%"
+                                                                  v-model="directIPs">
+                                                            <a-select-option :label="p.label" :value="p.value"
+                                                                v-for="p in directIPsOptions"> [[ p.label ]]
                                                             </a-select-option>
                                                         </a-select>
                                                     </a-col>
@@ -588,12 +825,11 @@
                                                                 title='{{ i18n "pages.xray.directdomains" }}'/>
                                                     </a-col>
                                                     <a-col :lg="24" :xl="12">
-                                                        <a-select mode="tags" style="width: 100%"
-                                                                  v-model="directDomains"
-                                                                  :dropdown-class-name="themeSwitcher.currentTheme">
-                                                            <a-select-option :value="p.value" :label="p.label"
-                                                                             v-for="p in diretDomainsOptions"> [[
-                                                                p.label ]]
+                                                        <a-select :dropdown-class-name="themeSwitcher.currentTheme" mode="tags"
+                                                                  style="width: 100%"
+                                                                  v-model="directDomains">
+                                                            <a-select-option :label="p.label" :value="p.value"
+                                                                v-for="p in diretDomainsOptions"> [[ p.label ]]
                                                             </a-select-option>
                                                         </a-select>
                                                     </a-col>
@@ -604,17 +840,390 @@
                                 </a-list-item>
                             </a-list>
                         </a-tab-pane>
+                        <!-- Tab 6: Staff & Role Management -->
+                        <a-tab-pane key="6" tab="Staff & Roles">
+                            <div style="padding: 20px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                                    <div>
+                                        <div style="font-weight: 700; font-size: 16px;">Staff & Access Control</div>
+                                        <div style="font-size: 12px; color: var(--ui-text-muted);">Manage panel administrators, operators, and granular role permissions.</div>
+                                    </div>
+                                    <a-button type="primary" icon="user-add" @click="openAddStaffModal">Add Staff Member</a-button>
+                                </div>
+                                <a-table :data-source="staffList" :row-key="record => record.id" :pagination="false">
+                                    <a-table-column title="User" key="username">
+                                        <template slot-scope="text, record">
+                                            <div style="display: flex; align-items: center; gap: 8px;">
+                                                <a-avatar size="small" :icon="record.role === 'admin' ? 'crown' : 'user'" :style="{ backgroundColor: record.role === 'admin' ? '#722ed1' : '#1890ff' }"></a-avatar>
+                                                <strong>[[ record.username ]]</strong>
+                                            </div>
+                                        </template>
+                                    </a-table-column>
+                                    <a-table-column title="Role" key="role">
+                                        <template slot-scope="text, record">
+                                            <a-tag :color="record.role === 'admin' ? 'purple' : (record.role === 'staff' ? 'blue' : 'cyan')">
+                                                [[ (record.role || 'admin').toUpperCase() ]]
+                                            </a-tag>
+                                        </template>
+                                    </a-table-column>
+                                    <a-table-column title="Status" key="status">
+                                        <template slot-scope="text, record">
+                                            <a-tag :color="record.status === 'disabled' ? 'red' : 'green'">[[ (record.status || 'active').toUpperCase() ]]</a-tag>
+                                        </template>
+                                    </a-table-column>
+                                    <a-table-column title="Inbound Scope" key="allowedInbounds">
+                                        <template slot-scope="text, record">
+                                            <span v-if="record.allowedInbounds === '*' || !record.allowedInbounds"><a-tag color="cyan">All Inbounds</a-tag></span>
+                                            <span v-else><a-tag color="orange">IDs: [[ record.allowedInbounds ]]</a-tag></span>
+                                        </template>
+                                    </a-table-column>
+                                    <a-table-column title="Operational Scopes" key="scopes">
+                                        <template slot-scope="text, record">
+                                            <span v-if="record.role === 'admin'"><a-tag color="purple">Full System (*)</a-tag></span>
+                                            <span v-else-if="record.role === 'viewer'"><a-tag color="cyan">Read Only</a-tag><a-tag color="blue">Configs & QR</a-tag></span>
+                                            <div v-else style="display: flex; flex-wrap: wrap; gap: 4px;">
+                                                <a-tag v-if="record.canResetTraffic" color="green">Traffic Reset</a-tag>
+                                                <a-tag v-if="record.canOperateXray" color="purple">Xray Control</a-tag>
+                                                <a-tag v-if="record.canOperateGeo" color="pink">Geo Updates</a-tag>
+                                                <a-tag v-if="record.canBackupDB" color="blue">DB Backup</a-tag>
+                                                <a-tag v-if="record.canRestoreDB" color="orange">DB Restore</a-tag>
+                                                <a-tag v-if="record.canViewLinks !== false" color="cyan">Configs & QR</a-tag>
+                                            </div>
+                                        </template>
+                                    </a-table-column>
+                                    <a-table-column title="Actions" key="action">
+                                        <template slot-scope="text, record">
+                                            <div style="display: flex; gap: 8px;">
+                                                <a-button size="small" icon="edit" @click="openEditStaffModal(record)">Edit</a-button>
+                                                <a-popconfirm title="Are you sure you want to delete this staff member?" @confirm="deleteStaffMember(record.id)" ok-text="Yes" cancel-text="No">
+                                                    <a-button size="small" type="danger" icon="delete" :disabled="record.id === user.id">Delete</a-button>
+                                                </a-popconfirm>
+                                            </div>
+                                        </template>
+                                    </a-table-column>
+                                </a-table>
+                            </div>
+                        </a-tab-pane>
                     </a-tabs>
                 </a-space>
             </a-spin>
-        </a-layout-content>
+        <a-modal :class="themeSwitcher.currentTheme" :closable="true" :footer="null" :width="1420"
+                 :dialog-style="{ maxWidth: '96vw', top: '20px' }"
+                 wrap-class-name="panel-modal panel-modal-lg" v-model="subTemplateModal.visible">
+            <template slot="title">
+                <div class="sub-modal-title">
+                    <span>
+                        <a-icon type="github" style="color: var(--ui-primary); margin-right: 8px; font-size: 18px;"></a-icon>
+                        <span class="sub-modal-title-text">{{ i18n "pages.settings.subTemplateModalTitle" }}</span>
+                    </span>
+                    <a-button size="small" icon="sync" :spin="subTemplateModal.loading" @click="fetchSubTemplates">{{ i18n "pages.settings.subTemplateModalRefresh" }}</a-button>
+                </div>
+            </template>
+            <a-spin :spinning="subTemplateModal.loading">
+                <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 10px 14px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                    <span style="font-size: 12px; color: var(--ui-text-muted);">
+                        {{ i18n "pages.settings.subTemplateModalSyncDesc" }} <a href="https://github.com/Incognito-Coder/TX-ThemeHub/tree/main/themes" target="_blank" style="font-weight: 600;"><a-icon type="github"></a-icon> Incognito-Coder/TX-ThemeHub/tree/main/themes</a>
+                    </span>
+                    <a-tag color="blue">{{ i18n "pages.settings.subTemplateModalLiveSync" }}</a-tag>
+                </div>
+                <template v-if="subTemplateModal.msg">
+                    <a-alert :message="subTemplateModal.msg" :type="subTemplateModal.msgType || 'info'" show-icon style="margin-bottom: 14px;"></a-alert>
+                </template>
+
+                <a-tabs :active-key="subTemplateModal.activeTab" size="small" @change="onSubTemplateTabChange">
+                    <!-- Tab 1: Curated Theme Catalog -->
+                    <a-tab-pane key="catalog" tab='{{ i18n "pages.settings.subTemplateModalTabCatalog" }}' style="padding-top: 12px;">
+                        <a-row :gutter="[0, 12]">
+                            <a-col :span="24" v-for="theme in subTemplateModal.themes" :key="theme.id">
+                                <div class="sub-theme-card">
+                                    <div class="sub-theme-card-info">
+                                        <div class="sub-theme-card-header">
+                                            <span class="sub-theme-card-title">[[ theme.name ]]</span>
+                                            <a-tag color="purple" style="border-radius: 4px;">[[ theme.previewTag ]]</a-tag>
+                                        </div>
+                                        <p class="sub-theme-card-desc">[[ theme.description ]]</p>
+                                        <span class="sub-theme-card-author">{{ i18n "pages.settings.subTemplateModalAuthor" }} <strong>[[ theme.author ]]</strong></span>
+                                    </div>
+                                    <div class="sub-theme-card-actions">
+                                        <a-button size="small" icon="github" :href="theme.repoUrl" target="_blank" v-if="theme.repoUrl" style="border-radius: var(--ui-radius);">
+                                            {{ i18n "pages.settings.subTemplateModalViewRepo" }}
+                                        </a-button>
+                                        <a-button size="small" type="primary" style="border-radius: var(--ui-radius);" :disabled="theme.isDefault && !subTemplateModal.isCustom" @click="applySubTemplateTheme(theme.rawUrl || '')">
+                                            [[ theme.isDefault ? '{{ i18n "pages.settings.subTemplateModalUseDefault" }}' : '{{ i18n "pages.settings.subTemplateModalApplyTheme" }}' ]]
+                                        </a-button>
+                                    </div>
+                                </div>
+                            </a-col>
+                        </a-row>
+                    </a-tab-pane>
+
+                    <!-- Tab 2: Custom GitHub Raw URL -->
+                    <a-tab-pane key="custom" tab='{{ i18n "pages.settings.subTemplateModalTabCustom" }}' style="padding-top: 12px;">
+                        <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 18px;">
+                            <div style="font-weight: 600; font-size: 14px; margin-bottom: 6px;">{{ i18n "pages.settings.subTemplateModalCustomTitle" }}</div>
+                            <p style="font-size: 12px; color: var(--ui-text-muted); margin-bottom: 14px; line-height: 1.5;">
+                                {{ i18n "pages.settings.subTemplateModalCustomDesc" }}
+                            </p>
+                            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                                <a-input
+                                    placeholder='{{ i18n "pages.settings.subTemplateModalCustomPlaceholder" }}'
+                                    v-model="subTemplateModal.customUrl"
+                                    style="flex: 1; min-width: 260px; border-radius: var(--ui-radius); height: 40px;"
+                                    @pressEnter="applySubTemplateTheme(subTemplateModal.customUrl)"
+                                >
+                                    <a-icon slot="prefix" type="link" style="color: var(--ui-text-muted);"></a-icon>
+                                </a-input>
+                                <a-button
+                                    type="primary"
+                                    icon="download"
+                                    style="height: 40px; border-radius: var(--ui-radius); font-weight: 600; padding: 0 20px;"
+                                    @click="applySubTemplateTheme(subTemplateModal.customUrl)"
+                                >
+                                    {{ i18n "pages.settings.subTemplateModalDownloadApply" }}
+                                </a-button>
+                            </div>
+                        </div>
+                    </a-tab-pane>
+
+                    <!-- Tab 3: Upload sub.html from File -->
+                    <a-tab-pane key="upload" tab='{{ i18n "pages.settings.subTemplateModalTabUpload" }}' style="padding-top: 12px;">
+                        <div style="background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 18px;">
+                            <div style="font-weight: 600; font-size: 14px; margin-bottom: 6px;">{{ i18n "pages.settings.subTemplateModalUploadTitle" }}</div>
+                            <p style="font-size: 12px; color: var(--ui-text-muted); margin-bottom: 14px; line-height: 1.5;">
+                                {{ i18n "pages.settings.subTemplateModalUploadDesc" }}
+                            </p>
+
+                            <div style="margin-bottom: 16px;">
+                                <a-upload-dragger
+                                    name="file"
+                                    :show-upload-list="false"
+                                    :before-upload="handleSubFileUpload"
+                                    accept=".html,.htm,.tpl,.txt"
+                                    style="display: block; width: 100%; border-radius: var(--ui-radius);"
+                                >
+                                    <p class="ant-upload-drag-icon" style="margin-bottom: 8px;">
+                                        <a-icon type="cloud-upload" style="font-size: 36px; color: var(--ui-primary);" />
+                                    </p>
+                                    <p class="ant-upload-text" style="font-weight: 600; font-size: 14px; margin-bottom: 4px;">
+                                        {{ i18n "pages.settings.subTemplateModalUploadDraggerText" }}
+                                    </p>
+                                    <p class="ant-upload-hint" style="font-size: 12px; color: var(--ui-text-muted);">
+                                        {{ i18n "pages.settings.subTemplateModalUploadDraggerHint" }}
+                                    </p>
+                                </a-upload-dragger>
+                            </div>
+
+                            <div v-if="subTemplateModal.uploadedFileName" style="background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <a-icon type="file-text" style="color: var(--ui-primary); font-size: 20px;"></a-icon>
+                                    <div>
+                                        <div style="font-weight: 600; font-size: 13.5px;">[[ subTemplateModal.uploadedFileName ]]</div>
+                                        <div style="font-size: 11px; color: var(--ui-text-muted);">[[ (subTemplateModal.uploadedFileSize / 1024).toFixed(1) ]] KB</div>
+                                    </div>
+                                </div>
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                    <a-button size="small" icon="edit" @click="openUploadedInEditor">
+                                        {{ i18n "pages.settings.subTemplateModalUploadToEditor" }}
+                                    </a-button>
+                                    <a-button size="small" type="primary" icon="check" :loading="subTemplateModal.saving" @click="saveUploadedSubTemplate">
+                                        {{ i18n "pages.settings.subTemplateModalUploadApply" }}
+                                    </a-button>
+                                </div>
+                            </div>
+                        </div>
+                    </a-tab-pane>
+
+                    <!-- Tab 4: Live In-Panel Editor -->
+                    <a-tab-pane key="editor" tab='{{ i18n "pages.settings.subTemplateModalTabEditor" }}' style="padding-top: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                                <a-button size="small" icon="reload" @click="loadSubTemplateContent">Reload Active</a-button>
+                                <a-upload :before-upload="handleSubFileUploadForEditor" :show-upload-list="false" accept=".html,.htm,.tpl,.txt">
+                                    <a-button size="small" icon="upload">Upload File</a-button>
+                                </a-upload>
+                                <a-button size="small" icon="eye" type="primary" @click="renderSubTemplatePreview">Refresh Live Preview</a-button>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <a-button size="small" type="primary" icon="save" :loading="subTemplateModal.saving" @click="saveSubTemplateContent">
+                                    Save & Apply
+                                </a-button>
+                            </div>
+                        </div>
+                        <div class="sub-editor-layout">
+                            <div class="sub-editor-pane">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <span style="font-weight: 600; font-size: 13px;">HTML Template Code</span>
+                                    <span style="font-size: 11px; color: var(--ui-text-muted);">Syntax Highlighted • Go Template Tags Supported</span>
+                                </div>
+                                <div class="sub-template-cm">
+                                    <textarea id="subTemplateEditor" v-model="subTemplateModal.editorContent"></textarea>
+                                </div>
+                            </div>
+                            <div class="sub-preview-pane">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <span style="font-weight: 600; font-size: 13px;">Interactive Live Preview</span>
+                                    <span style="font-size: 11px; color: var(--ui-text-muted);">Sandboxed Realistic Output</span>
+                                </div>
+                                <div class="sub-preview-container">
+                                    <iframe :srcdoc="subTemplateModal.previewHtml" style="width: 100%; height: 100%; border: none;"></iframe>
+                                </div>
+                            </div>
+                        </div>
+                    </a-tab-pane>
+                </a-tabs>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 18px; border-top: 1px solid var(--ui-border); padding-top: 12px;">
+                    <span style="font-size: 12px; color: var(--ui-text-muted);">
+                        {{ i18n "pages.settings.subTemplateModalActive" }} <strong>[[ subTemplateModal.isCustom ? '{{ i18n "pages.settings.subTemplateModalActiveCustom" }}' : '{{ i18n "pages.settings.subTemplateModalActiveDefault" }}' ]]</strong>
+                    </span>
+                    <a-button type="danger" size="small" icon="undo" :disabled="!subTemplateModal.isCustom" @click="resetSubTemplateTheme">
+                        {{ i18n "pages.settings.subTemplateModalResetBtn" }}
+                    </a-button>
+                </div>
+            </a-spin>
+        </a-modal>
+
+        <!-- Staff Modal -->
+        <a-modal :class="themeSwitcher.currentTheme" :closable="true" :footer="null" :width="640"
+                 wrap-class-name="panel-modal" v-model="staffModal.visible">
+            <template slot="title">
+                <span style="font-weight: 700; font-size: 16px;">
+                    <a-icon type="team" style="color: var(--ui-primary); margin-right: 8px;"></a-icon>
+                    [[ staffModal.isEdit ? 'Edit Staff Member' : 'Add Staff Member' ]]
+                </span>
+            </template>
+            <a-spin :spinning="staffModal.loading">
+                <a-form layout="vertical">
+                    <a-row :gutter="16">
+                        <a-col :span="12">
+                            <a-form-item label="Username">
+                                <a-input v-model.trim="staffModal.form.username" placeholder="Enter username"></a-input>
+                            </a-form-item>
+                        </a-col>
+                        <a-col :span="12">
+                            <a-form-item :label="staffModal.isEdit ? 'Password (leave blank to keep current)' : 'Password'">
+                                <a-input-password v-model="staffModal.form.password" placeholder="Enter password"></a-input-password>
+                            </a-form-item>
+                        </a-col>
+                    </a-row>
+                    <a-form-item label="Role">
+                        <a-select v-model="staffModal.form.role">
+                            <a-select-option value="admin">Admin (Full System Control)</a-select-option>
+                            <a-select-option value="staff">Staff (Granular Scoped Rules)</a-select-option>
+                            <a-select-option value="viewer">Viewer (Read-Only + Configs & QR Codes)</a-select-option>
+                        </a-select>
+                    </a-form-item>
+
+                    <div v-if="staffModal.form.role === 'viewer'" style="margin-bottom: 16px; padding: 12px; background: rgba(24, 144, 255, 0.08); border-radius: 6px; border: 1px solid rgba(24, 144, 255, 0.2);">
+                        <a-icon type="info-circle" style="color: #1890ff; margin-right: 6px;"></a-icon>
+                        <span style="font-size: 12.5px;">Viewers can view inbounds, clients, inspect connection configs, and display QR codes. All database backups, restores, Xray restarts, geofile updates, and write actions are strictly forbidden (403).</span>
+                    </div>
+
+                    <div v-if="staffModal.form.role === 'admin'" style="margin-bottom: 16px; padding: 12px; background: rgba(114, 46, 209, 0.08); border-radius: 6px; border: 1px solid rgba(114, 46, 209, 0.2);">
+                        <a-icon type="crown" style="color: #722ed1; margin-right: 6px;"></a-icon>
+                        <span style="font-size: 12.5px;">Administrators have unrestricted access to all panel functions, inbound nodes, database operations, and system settings.</span>
+                    </div>
+
+                    <template v-if="staffModal.form.role === 'staff'">
+                        <a-divider orientation="left" style="font-size: 13px; font-weight: 600; margin: 12px 0;">{{ i18n "pages.settings.staff.quickPresets" }}</a-divider>
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;">
+                            <a-button size="small" @click="applyStaffPreset('operator')">{{ i18n "pages.settings.staff.presetOperator" }}</a-button>
+                            <a-button size="small" @click="applyStaffPreset('clients')">{{ i18n "pages.settings.staff.presetClients" }}</a-button>
+                            <a-button size="small" @click="applyStaffPreset('support')">{{ i18n "pages.settings.staff.presetSupport" }}</a-button>
+                            <a-button size="small" @click="applyStaffPreset('readonly')">{{ i18n "pages.settings.staff.presetReadonly" }}</a-button>
+                        </div>
+
+                        <a-divider orientation="left" style="font-size: 13px; font-weight: 600; margin: 12px 0;">{{ i18n "pages.settings.staff.inboundScope" }}</a-divider>
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                            <span style="font-size: 12.5px;">{{ i18n "pages.settings.staff.allInbounds" }}</span>
+                            <a-switch size="small" v-model="staffModal.allInbounds" @change="onToggleAllInbounds"></a-switch>
+                        </div>
+                        <a-form-item v-if="!staffModal.allInbounds" label='{{ i18n "pages.settings.staff.allowedInboundsHint" }}'>
+                            <a-select v-if="inboundOptions.length > 0"
+                                      mode="multiple"
+                                      :dropdown-class-name="themeSwitcher.currentTheme"
+                                      v-model="staffModal.selectedInboundIds"
+                                      @change="syncSelectedInboundsToForm"
+                                      placeholder='{{ i18n "pages.settings.staff.selectAllowedInbounds" }}'
+                                      style="width: 100%; margin-bottom: 6px;">
+                                <a-select-option v-for="ib in inboundOptions" :key="ib.id" :value="ib.id">
+                                    #[[ ib.id ]] — [[ ib.remark || ib.tag || ib.protocol ]] ([[ ib.protocol ]]:[[ ib.port ]])
+                                </a-select-option>
+                            </a-select>
+                            <a-input v-model.trim="staffModal.form.allowedInbounds" @change="syncFormInboundsToSelect" placeholder="e.g. 1, 2, 5"></a-input>
+                        </a-form-item>
+
+                        <a-divider orientation="left" style="font-size: 13px; font-weight: 600; margin: 12px 0;">System & Operation Rules</a-divider>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: var(--ui-surface-muted, rgba(128,128,128,0.06)); border: 1px solid var(--ui-border); border-radius: 6px;">
+                                <span style="font-size: 12.5px;">Allow Traffic Reset</span>
+                                <a-switch size="small" v-model="staffModal.form.canResetTraffic"></a-switch>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: var(--ui-surface-muted, rgba(128,128,128,0.06)); border: 1px solid var(--ui-border); border-radius: 6px;">
+                                <span style="font-size: 12.5px;">View Configs & QR</span>
+                                <a-switch size="small" v-model="staffModal.form.canViewLinks"></a-switch>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: var(--ui-surface-muted, rgba(128,128,128,0.06)); border: 1px solid var(--ui-border); border-radius: 6px;">
+                                <span style="font-size: 12.5px;">Xray Service Control</span>
+                                <a-switch size="small" v-model="staffModal.form.canOperateXray"></a-switch>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: var(--ui-surface-muted, rgba(128,128,128,0.06)); border: 1px solid var(--ui-border); border-radius: 6px;">
+                                <span style="font-size: 12.5px;">Geo Files Update</span>
+                                <a-switch size="small" v-model="staffModal.form.canOperateGeo"></a-switch>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: var(--ui-surface-muted, rgba(128,128,128,0.06)); border: 1px solid var(--ui-border); border-radius: 6px;">
+                                <span style="font-size: 12.5px;">Database Backup (Export)</span>
+                                <a-switch size="small" v-model="staffModal.form.canBackupDB"></a-switch>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: var(--ui-surface-muted, rgba(128,128,128,0.06)); border: 1px solid var(--ui-border); border-radius: 6px;">
+                                <span style="font-size: 12.5px;">Database Restore (Import)</span>
+                                <a-switch size="small" v-model="staffModal.form.canRestoreDB"></a-switch>
+                            </div>
+                        </div>
+
+                        <a-divider orientation="left" style="font-size: 13px; font-weight: 600; margin: 12px 0;">Granular Inbound & Client Permissions</a-divider>
+                        <div v-if="staffModal.perms" class="staff-perm-grid">
+                            <div class="staff-perm-item" @click="staffModal.perms.inboundsCreate = !staffModal.perms.inboundsCreate">
+                                <a-checkbox v-model="staffModal.perms.inboundsCreate" @click.stop>Create Inbounds</a-checkbox>
+                            </div>
+                            <div class="staff-perm-item" @click="staffModal.perms.clientsCreate = !staffModal.perms.clientsCreate">
+                                <a-checkbox v-model="staffModal.perms.clientsCreate" @click.stop>Create Clients</a-checkbox>
+                            </div>
+                            <div class="staff-perm-item" @click="staffModal.perms.inboundsUpdate = !staffModal.perms.inboundsUpdate">
+                                <a-checkbox v-model="staffModal.perms.inboundsUpdate" @click.stop>Edit Inbounds</a-checkbox>
+                            </div>
+                            <div class="staff-perm-item" @click="staffModal.perms.clientsUpdate = !staffModal.perms.clientsUpdate">
+                                <a-checkbox v-model="staffModal.perms.clientsUpdate" @click.stop>Edit Clients</a-checkbox>
+                            </div>
+                            <div class="staff-perm-item" @click="staffModal.perms.inboundsDelete = !staffModal.perms.inboundsDelete">
+                                <a-checkbox v-model="staffModal.perms.inboundsDelete" @click.stop>Delete Inbounds</a-checkbox>
+                            </div>
+                            <div class="staff-perm-item" @click="staffModal.perms.clientsDelete = !staffModal.perms.clientsDelete">
+                                <a-checkbox v-model="staffModal.perms.clientsDelete" @click.stop>Delete Clients</a-checkbox>
+                            </div>
+                            <div class="staff-perm-item" @click="staffModal.perms.logsRead = !staffModal.perms.logsRead">
+                                <a-checkbox v-model="staffModal.perms.logsRead" @click.stop>{{ i18n "pages.settings.staff.viewLogs" }}</a-checkbox>
+                            </div>
+                        </div>
+                    </template>
+
+                    <a-form-item label="Account Active" v-if="staffModal.isEdit">
+                        <a-switch :checked="staffModal.form.status === 'active'" @change="val => staffModal.form.status = val ? 'active' : 'disabled'"></a-switch>
+                    </a-form-item>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+                        <a-button @click="staffModal.visible = false">Cancel</a-button>
+                        <a-button type="primary" :loading="staffModal.loading" @click="saveStaffMember">Save</a-button>
+                    </div>
+                </a-form>
+            </a-spin>
+        </a-modal>
     </a-layout>
 </a-layout>
-{{template "js" .}}
+{{ template "js" . }}
 <script src="{{ .base_path }}assets/js/model/setting.js?{{ .cur_ver }}"></script>
-{{template "component/themeSwitcher" .}}
-{{template "component/password" .}}
-{{template "component/setting"}}
+{{ template "component/themeSwitcher" . }}
+{{ template "component/password" . }}
+{{ template "component/setting" }}
 <script>
     const app = new Vue({
         delimiters: ['[[', ']]'],
@@ -627,6 +1236,10 @@
             oldAllSetting: new AllSetting(),
             allSetting: new AllSetting(),
             saveBtnDisable: true,
+            entryHost: null,
+            entryPort: null,
+            entryProtocol: null,
+            entryIsIP: false,
             user: {},
             lang: getLang(),
             remarkModels: {i: 'Inbound', e: 'Email', o: 'Other'},
@@ -636,38 +1249,82 @@
                 value: 'jalalian'
             }],
             remarkSample: '',
-            defaultFragment: {
-                tag: "fragment",
-                protocol: "freedom",
-                settings: {
-                    domainStrategy: "AsIs",
-                    fragment: {
-                        packets: "tlshello",
-                        length: "100-200",
-                        interval: "10-20"
-                    }
+            dbStatus: {
+                path: '',
+                sizeFormatted: '0 B',
+                walSizeFormatted: '0 B',
+                totalSizeFormatted: '0 B',
+                integrityCheck: '',
+                corruptedRows: 0,
+                details: {}
+            },
+            dbStatusLoading: false,
+            dbOptimizing: false,
+            dbVacuuming: false,
+            dbCleaning: false,
+            dbFactoryResetting: false,
+            cmSubEditor: null,
+            subTemplateModal: {
+                visible: false,
+                loading: false,
+                saving: false,
+                activeTab: 'catalog',
+                customUrl: '',
+                uploadedFileName: '',
+                uploadedFileSize: 0,
+                uploadedContent: '',
+                editorContent: '',
+                previewHtml: '',
+                msg: '',
+                msgType: 'info',
+                isCustom: false,
+                themes: []
+            },
+            staffList: [],
+            inboundOptions: [],
+            staffModal: {
+                visible: false,
+                loading: false,
+                isEdit: false,
+                allInbounds: true,
+                selectedInboundIds: [],
+                perms: {
+                    inboundsCreate: false,
+                    inboundsUpdate: false,
+                    inboundsDelete: false,
+                    clientsCreate: true,
+                    clientsUpdate: true,
+                    clientsDelete: false,
+                    logsRead: false,
                 },
-                streamSettings: {
-                    sockopt: {
-                        tcpKeepAliveIdle: 100,
-                        tcpMptcp: true,
-                        penetrate: true
-                    }
+                form: {
+                    id: 0,
+                    username: '',
+                    password: '',
+                    role: 'staff',
+                    permissions: '["inbounds:read","clients:read","clients:view_links"]',
+                    allowedInbounds: '*',
+                    canResetTraffic: true,
+                    canBackupDB: false,
+                    canRestoreDB: false,
+                    canOperateXray: false,
+                    canOperateGeo: false,
+                    canViewLinks: true,
+                    status: 'active'
                 }
             },
-            defaultNoises: {
-                tag: "noises",
-                protocol: "freedom",
-                settings: {
-                    domainStrategy: "AsIs",
-                    noises: [
-                        {type: "rand", packet: "10-20", delay: "10-16", applyTo: "ip"},
-                    ],
-                },
+            defaultFragment: {
+                packets: 'tlshello',
+                length: '100-200',
+                interval: '10-20',
+                maxSplit: '300-400'
             },
+            defaultNoises: [
+                { type: "rand", packet: "10-20", delay: "10-16" }
+            ],
             defaultMux: {
                 enabled: true,
-                concurrency: 8,
+                concurrency: 128,
                 xudpConcurrency: 16,
                 xudpProxyUDP443: "reject"
             },
@@ -741,6 +1398,31 @@
             loading(spinning = true) {
                 this.spinning = spinning;
             },
+            _isIp(h) {
+                if (typeof h !== "string") return false;
+
+                // IPv4: four dot-separated octets 0-255
+                const v4 = h.split(".");
+                if (
+                    v4.length === 4 &&
+                    v4.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+                ) return true;
+
+                // IPv6: hex groups, optional single :: compression
+                if (!h.includes(":") || h.includes(":::")) return false;
+                const parts = h.split("::");
+                if (parts.length > 2) return false;
+
+                const splitGroups = s => (s ? s.split(":").filter(Boolean) : []);
+                const head = splitGroups(parts[0]);
+                const tail = splitGroups(parts[1]);
+                const validGroup = seg => /^[0-9a-fA-F]{1,4}$/.test(seg);
+
+                if (![...head, ...tail].every(validGroup)) return false;
+                const groups = head.length + tail.length;
+
+                return parts.length === 2 ? groups < 8 : groups === 8;
+            },
             async getAllSetting() {
                 this.loading(true);
                 const msg = await HttpUtil.post("/panel/setting/all");
@@ -784,16 +1466,41 @@
                 this.loading(true);
                 const msg = await HttpUtil.post("/panel/setting/restartPanel");
                 this.loading(false);
-                if (msg.success) {
-                    this.loading(true);
-                    await PromiseUtil.sleep(5000);
-                    var {webCertFile, webKeyFile, webDomain: host, webPort: port, webBasePath: base} = this.allSetting;
-                    if (host == this.oldAllSetting.webDomain) host = null;
-                    if (port == this.oldAllSetting.webPort) port = null;
-                    const isTLS = webCertFile !== "" || webKeyFile !== "";
-                    const url = buildURL({host, port, isTLS, base, path: "panel/settings"});
-                    window.location.replace(url);
+                if (!msg.success) return;
+
+                this.loading(true);
+                await PromiseUtil.sleep(5000);
+
+                const { webDomain, webPort, webBasePath, webCertFile, webKeyFile } = this.allSetting;
+                const newProtocol = (webCertFile || webKeyFile) ? "https:" : "http:";
+
+                let base = webBasePath ? webBasePath.replace(/^\//, "") : "";
+                if (base && !base.endsWith("/")) base += "/";
+
+                if (!this.entryIsIP) {
+                    const url = new URL(window.location.href);
+                    url.pathname = `/${base}panel/settings`;
+                    url.protocol = newProtocol;
+                    window.location.replace(url.toString());
+                    return;
                 }
+
+                let finalHost = this.entryHost;
+                let finalPort = this.entryPort || "";
+
+                if (webDomain && this._isIp(webDomain)) {
+                    finalHost = webDomain;
+                }
+
+                if (webPort && Number(webPort) !== Number(this.entryPort)) {
+                    finalPort = String(webPort);
+                }
+
+                const url = new URL(`${newProtocol}//${finalHost}`);
+                if (finalPort) url.port = finalPort;
+                url.pathname = `/${base}panel/settings`;
+
+                window.location.replace(url.toString());
             },
             async fetchUserSecret() {
                 this.loading(true);
@@ -846,6 +1553,463 @@
                 newNoises.splice(index, 1);
                 this.noisesArray = newNoises;
             },
+            async openSubTemplateModal() {
+                this.subTemplateModal.visible = true;
+                this.subTemplateModal.activeTab = 'catalog';
+                this.subTemplateModal.uploadedFileName = '';
+                this.subTemplateModal.uploadedFileSize = 0;
+                this.subTemplateModal.uploadedContent = '';
+                await this.fetchSubTemplates();
+                await this.loadSubTemplateContent();
+            },
+            onSubTemplateTabChange(key) {
+                this.subTemplateModal.activeTab = key;
+                if (key === 'editor') {
+                    this.$nextTick(() => {
+                        this.initSubTemplateCodeMirror();
+                        setTimeout(() => {
+                            if (this.cmSubEditor) this.cmSubEditor.refresh();
+                        }, 100);
+                        setTimeout(() => {
+                            if (this.cmSubEditor) this.cmSubEditor.refresh();
+                        }, 300);
+                    });
+                }
+            },
+            initSubTemplateCodeMirror() {
+                if (typeof CodeMirror === 'undefined') return;
+                const ta = document.getElementById('subTemplateEditor');
+                if (!ta) return;
+                if (!this.cmSubEditor) {
+                    this.cmSubEditor = CodeMirror.fromTextArea(ta, {
+                        lineNumbers: true,
+                        mode: "htmlmixed",
+                        theme: "xq",
+                        lineWrapping: true,
+                        matchBrackets: true,
+                        autoCloseTags: true,
+                        tabSize: 2,
+                        indentUnit: 2
+                    });
+                    this.cmSubEditor.on('change', (editor) => {
+                        this.subTemplateModal.editorContent = editor.getValue();
+                    });
+                }
+                if (this.subTemplateModal.editorContent && this.cmSubEditor.getValue() !== this.subTemplateModal.editorContent) {
+                    this.cmSubEditor.setValue(this.subTemplateModal.editorContent);
+                }
+                setTimeout(() => {
+                    if (this.cmSubEditor) this.cmSubEditor.refresh();
+                }, 100);
+                setTimeout(() => {
+                    if (this.cmSubEditor) this.cmSubEditor.refresh();
+                }, 300);
+            },
+            handleSubFileUpload(file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const text = e.target.result;
+                    if (!text || text.trim().length === 0) {
+                        this.$message.error('The selected file is empty!');
+                        return;
+                    }
+                    this.subTemplateModal.uploadedFileName = file.name;
+                    this.subTemplateModal.uploadedFileSize = file.size;
+                    this.subTemplateModal.uploadedContent = text;
+                    this.$message.success('{{ i18n "pages.settings.subTemplateModalUploadSuccess" }}');
+                };
+                reader.onerror = () => {
+                    this.$message.error('Failed to read template file');
+                };
+                reader.readAsText(file);
+                return false;
+            },
+            handleSubFileUploadForEditor(file) {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    const text = e.target.result;
+                    if (!text || text.trim().length === 0) {
+                        this.$message.error('The selected file is empty!');
+                        return;
+                    }
+                    this.subTemplateModal.editorContent = text;
+                    if (this.cmSubEditor) {
+                        this.cmSubEditor.setValue(text);
+                        setTimeout(() => { this.cmSubEditor.refresh(); }, 50);
+                    }
+                    await this.renderSubTemplatePreview();
+                    this.$message.success('{{ i18n "pages.settings.subTemplateModalUploadSuccess" }}');
+                };
+                reader.onerror = () => {
+                    this.$message.error('Failed to read template file');
+                };
+                reader.readAsText(file);
+                return false;
+            },
+            openUploadedInEditor() {
+                if (!this.subTemplateModal.uploadedContent) return;
+                this.subTemplateModal.editorContent = this.subTemplateModal.uploadedContent;
+                if (this.cmSubEditor) {
+                    this.cmSubEditor.setValue(this.subTemplateModal.editorContent);
+                }
+                this.subTemplateModal.activeTab = 'editor';
+                this.renderSubTemplatePreview();
+                this.$nextTick(() => {
+                    setTimeout(() => {
+                        if (this.cmSubEditor) this.cmSubEditor.refresh();
+                    }, 100);
+                    setTimeout(() => {
+                        if (this.cmSubEditor) this.cmSubEditor.refresh();
+                    }, 300);
+                });
+            },
+            async saveUploadedSubTemplate() {
+                if (!this.subTemplateModal.uploadedContent) return;
+                this.subTemplateModal.saving = true;
+                this.subTemplateModal.msg = '';
+                try {
+                    const res = await HttpUtil.post('/panel/api/server/saveSubTemplateContent', { content: this.subTemplateModal.uploadedContent });
+                    if (res.success) {
+                        this.subTemplateModal.msg = res.msg || '{{ i18n "pages.settings.subTemplateModalApplySuccess" }}';
+                        this.subTemplateModal.msgType = 'success';
+                        this.subTemplateModal.isCustom = true;
+                        this.allSetting.subCustomUI = true;
+                        this.subTemplateModal.editorContent = this.subTemplateModal.uploadedContent;
+                        if (this.cmSubEditor) {
+                            this.cmSubEditor.setValue(this.subTemplateModal.editorContent);
+                        }
+                        await this.renderSubTemplatePreview();
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 2500);
+                    } else {
+                        this.subTemplateModal.msg = res.msg || '{{ i18n "pages.settings.subTemplateModalApplyFail" }}';
+                        this.subTemplateModal.msgType = 'error';
+                    }
+                } catch (e) {
+                    this.subTemplateModal.msg = 'Save error: ' + e.message;
+                    this.subTemplateModal.msgType = 'error';
+                } finally {
+                    this.subTemplateModal.saving = false;
+                }
+            },
+            async loadSubTemplateContent() {
+                try {
+                    const res = await HttpUtil.get('/panel/api/server/getSubTemplateContent');
+                    if (res.success && res.obj) {
+                        this.subTemplateModal.editorContent = res.obj.content || '';
+                        if (this.cmSubEditor) {
+                            this.cmSubEditor.setValue(this.subTemplateModal.editorContent);
+                        }
+                        await this.renderSubTemplatePreview();
+                    }
+                } catch (e) {
+                    console.error('Error loading sub template content:', e);
+                }
+            },
+            async renderSubTemplatePreview() {
+                try {
+                    const res = await HttpUtil.post('/panel/api/server/previewSubTemplate', { content: this.subTemplateModal.editorContent }, { silenceMsg: true });
+                    if (res && res.success) {
+                        this.subTemplateModal.previewHtml = res.obj || '';
+                    } else if (typeof res === 'string') {
+                        this.subTemplateModal.previewHtml = res;
+                    }
+                } catch (e) {
+                    console.error('Error rendering preview:', e);
+                }
+            },
+            async saveSubTemplateContent() {
+                this.subTemplateModal.saving = true;
+                this.subTemplateModal.msg = '';
+                try {
+                    const res = await HttpUtil.post('/panel/api/server/saveSubTemplateContent', { content: this.subTemplateModal.editorContent });
+                    if (res.success) {
+                        this.subTemplateModal.msg = res.msg || 'Template saved & applied successfully!';
+                        this.subTemplateModal.msgType = 'success';
+                        this.subTemplateModal.isCustom = true;
+                        this.allSetting.subCustomUI = true;
+                        await this.renderSubTemplatePreview();
+                    } else {
+                        this.subTemplateModal.msg = res.msg || 'Failed to save template';
+                        this.subTemplateModal.msgType = 'error';
+                    }
+                } catch (e) {
+                    this.subTemplateModal.msg = 'Save error: ' + e.message;
+                    this.subTemplateModal.msgType = 'error';
+                } finally {
+                    this.subTemplateModal.saving = false;
+                }
+            },
+            async fetchStaffList() {
+                try {
+                    const res = await HttpUtil.get('/panel/setting/staff/list');
+                    if (res.success && res.obj) {
+                        this.staffList = res.obj || [];
+                    }
+                } catch (e) {
+                    console.error('Error fetching staff list:', e);
+                }
+            },
+            async fetchInboundOptions() {
+                if (this.inboundOptions.length > 0) return;
+                try {
+                    const res = await HttpUtil.get('/panel/api/inbounds/list', null, { silenceMsg: true });
+                    if (res && res.success && Array.isArray(res.obj)) {
+                        this.inboundOptions = res.obj.map(ib => ({
+                            id: ib.id,
+                            remark: ib.remark,
+                            tag: ib.tag,
+                            protocol: ib.protocol,
+                            port: ib.port,
+                        }));
+                    }
+                } catch (e) {}
+            },
+            parseAllowedInboundIds(raw) {
+                if (!raw || String(raw).trim() === '*') return [];
+                try {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr)) return arr.map(Number).filter(n => n > 0);
+                } catch (e) {}
+                return String(raw).split(',').map(s => Number(s.trim())).filter(n => n > 0);
+            },
+            onToggleAllInbounds(checked) {
+                if (checked) {
+                    this.staffModal.form.allowedInbounds = '*';
+                    this.staffModal.selectedInboundIds = [];
+                } else {
+                    this.syncSelectedInboundsToForm(this.staffModal.selectedInboundIds);
+                }
+            },
+            syncSelectedInboundsToForm(ids) {
+                const clean = (ids || []).map(Number).filter(n => n > 0);
+                this.staffModal.selectedInboundIds = clean;
+                this.staffModal.form.allowedInbounds = clean.length > 0 ? clean.join(', ') : '';
+            },
+            syncFormInboundsToSelect() {
+                const raw = (this.staffModal.form.allowedInbounds || '').trim();
+                if (raw === '*') {
+                    this.staffModal.allInbounds = true;
+                    this.staffModal.selectedInboundIds = [];
+                } else {
+                    this.staffModal.selectedInboundIds = this.parseAllowedInboundIds(raw);
+                }
+            },
+            applyStaffPreset(preset) {
+                const p = this.staffModal.perms;
+                const f = this.staffModal.form;
+                if (preset === 'operator') {
+                    Object.assign(p, { inboundsCreate: true, inboundsUpdate: true, inboundsDelete: false, clientsCreate: true, clientsUpdate: true, clientsDelete: true, logsRead: true });
+                    Object.assign(f, { canResetTraffic: true, canViewLinks: true, canOperateXray: true, canOperateGeo: false, canBackupDB: true, canRestoreDB: false });
+                } else if (preset === 'clients') {
+                    Object.assign(p, { inboundsCreate: false, inboundsUpdate: false, inboundsDelete: false, clientsCreate: true, clientsUpdate: true, clientsDelete: true, logsRead: false });
+                    Object.assign(f, { canResetTraffic: true, canViewLinks: true, canOperateXray: false, canOperateGeo: false, canBackupDB: false, canRestoreDB: false });
+                } else if (preset === 'support') {
+                    Object.assign(p, { inboundsCreate: false, inboundsUpdate: false, inboundsDelete: false, clientsCreate: false, clientsUpdate: true, clientsDelete: false, logsRead: true });
+                    Object.assign(f, { canResetTraffic: true, canViewLinks: true, canOperateXray: false, canOperateGeo: false, canBackupDB: false, canRestoreDB: false });
+                } else {
+                    Object.assign(p, { inboundsCreate: false, inboundsUpdate: false, inboundsDelete: false, clientsCreate: false, clientsUpdate: false, clientsDelete: false, logsRead: false });
+                    Object.assign(f, { canResetTraffic: false, canViewLinks: true, canOperateXray: false, canOperateGeo: false, canBackupDB: false, canRestoreDB: false });
+                }
+            },
+            openAddStaffModal() {
+                this.fetchInboundOptions();
+                this.staffModal.isEdit = false;
+                this.staffModal.allInbounds = true;
+                this.staffModal.selectedInboundIds = [];
+                this.staffModal.perms = {
+                    inboundsCreate: false,
+                    inboundsUpdate: false,
+                    inboundsDelete: false,
+                    clientsCreate: true,
+                    clientsUpdate: true,
+                    clientsDelete: false,
+                    logsRead: false,
+                };
+                this.staffModal.form = {
+                    id: 0,
+                    username: '',
+                    password: '',
+                    role: 'staff',
+                    permissions: '["inbounds:read","clients:read","clients:view_links"]',
+                    allowedInbounds: '*',
+                    canResetTraffic: true,
+                    canBackupDB: false,
+                    canRestoreDB: false,
+                    canOperateXray: false,
+                    canOperateGeo: false,
+                    canViewLinks: true,
+                    status: 'active'
+                };
+                this.staffModal.visible = true;
+            },
+            openEditStaffModal(record) {
+                this.fetchInboundOptions();
+                this.staffModal.isEdit = true;
+                let perms = [];
+                try {
+                    perms = JSON.parse(record.permissions || '[]');
+                } catch (e) {
+                    perms = (record.permissions || '').split(',');
+                }
+                const hasP = p => record.role === 'admin' || record.permissions === '*' || perms.includes(p) || perms.includes('*');
+                this.staffModal.perms = {
+                    inboundsCreate: hasP('inbounds:create'),
+                    inboundsUpdate: hasP('inbounds:update') || hasP('inbounds:edit'),
+                    inboundsDelete: hasP('inbounds:delete'),
+                    clientsCreate: hasP('clients:create'),
+                    clientsUpdate: hasP('clients:update') || hasP('clients:edit'),
+                    clientsDelete: hasP('clients:delete'),
+                    logsRead: hasP('logs:read'),
+                };
+                const rawScope = (record.allowedInbounds || '*').trim();
+                this.staffModal.allInbounds = !rawScope || rawScope === '*';
+                this.staffModal.selectedInboundIds = this.staffModal.allInbounds ? [] : this.parseAllowedInboundIds(rawScope);
+                this.staffModal.form = {
+                    id: record.id,
+                    username: record.username,
+                    password: '',
+                    role: record.role || 'staff',
+                    permissions: record.permissions || '*',
+                    allowedInbounds: rawScope || '*',
+                    canResetTraffic: record.canResetTraffic,
+                    canBackupDB: !!record.canBackupDB,
+                    canRestoreDB: !!record.canRestoreDB,
+                    canOperateXray: !!record.canOperateXray,
+                    canOperateGeo: !!record.canOperateGeo,
+                    canViewLinks: record.canViewLinks !== false,
+                    status: record.status || 'active'
+                };
+                this.staffModal.visible = true;
+            },
+            async saveStaffMember() {
+                if (!this.staffModal.form.username) {
+                    this.$message.error('Username cannot be empty');
+                    return;
+                }
+                if (!this.staffModal.isEdit && !this.staffModal.form.password) {
+                    this.$message.error('Password cannot be empty');
+                    return;
+                }
+                // Build permissions array from checkboxes if staff
+                if (this.staffModal.form.role === 'staff') {
+                    const pList = ['inbounds:read', 'clients:read'];
+                    if (this.staffModal.form.canViewLinks) pList.push('clients:view_links');
+                    if (this.staffModal.perms.inboundsCreate) pList.push('inbounds:create');
+                    if (this.staffModal.perms.inboundsUpdate) {
+                        pList.push('inbounds:update');
+                        pList.push('inbounds:edit');
+                    }
+                    if (this.staffModal.perms.inboundsDelete) pList.push('inbounds:delete');
+                    if (this.staffModal.perms.clientsCreate) pList.push('clients:create');
+                    if (this.staffModal.perms.clientsUpdate) {
+                        pList.push('clients:update');
+                        pList.push('clients:edit');
+                    }
+                    if (this.staffModal.perms.clientsDelete) pList.push('clients:delete');
+                    if (this.staffModal.perms.logsRead) pList.push('logs:read');
+                    this.staffModal.form.permissions = JSON.stringify(pList);
+                }
+
+                this.staffModal.loading = true;
+                try {
+                    const url = this.staffModal.isEdit
+                        ? `/panel/setting/staff/update/${this.staffModal.form.id}`
+                        : '/panel/setting/staff/add';
+                    const res = await HttpUtil.post(url, this.staffModal.form);
+                    if (res.success) {
+                        this.$message.success(res.msg || 'Staff member saved successfully');
+                        this.staffModal.visible = false;
+                        await this.fetchStaffList();
+                    } else {
+                        this.$message.error(res.msg || 'Failed to save staff member');
+                    }
+                } catch (e) {
+                    this.$message.error('Error saving staff member: ' + e.message);
+                } finally {
+                    this.staffModal.loading = false;
+                }
+            },
+            async deleteStaffMember(id) {
+                try {
+                    const res = await HttpUtil.post(`/panel/setting/staff/delete/${id}`);
+                    if (res.success) {
+                        this.$message.success('Staff member deleted successfully');
+                        await this.fetchStaffList();
+                    } else {
+                        this.$message.error(res.msg || 'Failed to delete staff member');
+                    }
+                } catch (e) {
+                    this.$message.error('Error deleting staff member: ' + e.message);
+                }
+            },
+            async fetchSubTemplates() {
+                this.subTemplateModal.loading = true;
+                this.subTemplateModal.msg = '';
+                try {
+                    const res = await HttpUtil.get('/panel/api/server/getSubTemplates');
+                    if (res.success && res.obj) {
+                        this.subTemplateModal.themes = res.obj.themes || [];
+                        this.subTemplateModal.isCustom = res.obj.isCustom || false;
+                    }
+                } catch (e) {
+                    this.subTemplateModal.msg = '{{ i18n "pages.settings.subTemplateModalFetchError" }} ' + e.message;
+                    this.subTemplateModal.msgType = 'error';
+                } finally {
+                    this.subTemplateModal.loading = false;
+                }
+            },
+            async applySubTemplateTheme(url) {
+                if (!url) {
+                    await this.resetSubTemplateTheme();
+                    return;
+                }
+                this.subTemplateModal.loading = true;
+                this.subTemplateModal.msg = '';
+                try {
+                    const res = await HttpUtil.post('/panel/api/server/applySubTemplate', { url: url });
+                    if (res.success) {
+                        this.subTemplateModal.msg = res.msg || '{{ i18n "pages.settings.subTemplateModalApplySuccess" }}';
+                        this.subTemplateModal.msgType = 'success';
+                        this.allSetting.subCustomUI = true;
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 3000);
+                    } else {
+                        this.subTemplateModal.msg = res.msg || '{{ i18n "pages.settings.subTemplateModalApplyFail" }}';
+                        this.subTemplateModal.msgType = 'error';
+                        this.subTemplateModal.loading = false;
+                    }
+                } catch (e) {
+                    this.subTemplateModal.msg = '{{ i18n "pages.settings.subTemplateModalApplyError" }} ' + e.message;
+                    this.subTemplateModal.msgType = 'error';
+                    this.subTemplateModal.loading = false;
+                }
+            },
+            async resetSubTemplateTheme() {
+                this.subTemplateModal.loading = true;
+                this.subTemplateModal.msg = '';
+                try {
+                    const res = await HttpUtil.post('/panel/api/server/resetSubTemplate');
+                    if (res.success) {
+                        this.subTemplateModal.msg = res.msg || '{{ i18n "pages.settings.subTemplateModalResetSuccess" }}';
+                        this.subTemplateModal.msgType = 'success';
+                        this.allSetting.subCustomUI = false;
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 3000);
+                    } else {
+                        this.subTemplateModal.msg = res.msg || '{{ i18n "pages.settings.subTemplateModalResetFail" }}';
+                        this.subTemplateModal.msgType = 'error';
+                        this.subTemplateModal.loading = false;
+                    }
+                } catch (e) {
+                    this.subTemplateModal.msg = '{{ i18n "pages.settings.subTemplateModalResetError" }} ' + e.message;
+                    this.subTemplateModal.msgType = 'error';
+                    this.subTemplateModal.loading = false;
+                }
+            },
             updateNoiseApplyTo(index, value) {
                 const updatedNoises = [...this.noisesArray];
                 updatedNoises[index] = {...updatedNoises[index], applyTo: value};
@@ -866,8 +2030,116 @@
                 updatedNoises[index] = {...updatedNoises[index], delay: value};
                 this.noisesArray = updatedNoises;
             },
+            async fetchDBStatus() {
+                this.dbStatusLoading = true;
+                try {
+                    const res = await HttpUtil.post("/panel/setting/dbStatus");
+                    if (res && res.success && res.obj) {
+                        this.dbStatus = res.obj;
+                    }
+                } catch (e) {
+                    console.error("fetchDBStatus error:", e);
+                } finally {
+                    this.dbStatusLoading = false;
+                }
+            },
+            async optimizeDatabase() {
+                this.dbOptimizing = true;
+                try {
+                    const res = await HttpUtil.post("/panel/setting/optimizeDatabase");
+                    if (res && res.success) {
+                        this.$message.success('{{ i18n "pages.settings.toasts.optimizeSuccess" }}');
+                        if (res.obj) {
+                            this.dbStatus = res.obj;
+                        } else {
+                            await this.fetchDBStatus();
+                        }
+                    } else if (!res || !res.msg) {
+                        this.$message.error('Error optimizing database');
+                    }
+                } catch (e) {
+                    this.$message.error(e.message || 'Error optimizing database');
+                } finally {
+                    this.dbOptimizing = false;
+                }
+            },
+            async vacuumDatabase() {
+                this.dbVacuuming = true;
+                try {
+                    const res = await HttpUtil.post("/panel/setting/vacuumDatabase");
+                    if (res && res.success) {
+                        if (res.obj && res.obj.reclaimedFormatted) {
+                            const tmpl = '{{ i18n "pages.settings.toasts.vacuumSuccessReclaimed" }}';
+                            this.$message.success(tmpl.replace('{size}', res.obj.reclaimedFormatted));
+                        } else {
+                            this.$message.success('{{ i18n "pages.settings.toasts.vacuumSuccess" }}');
+                        }
+                        await this.fetchDBStatus();
+                    } else if (!res || !res.msg) {
+                        this.$message.error('Error vacuuming database');
+                    }
+                } catch (e) {
+                    this.$message.error(e.message || 'Error vacuuming database');
+                } finally {
+                    this.dbVacuuming = false;
+                }
+            },
+            async cleanDatabase() {
+                this.dbCleaning = true;
+                try {
+                    const res = await HttpUtil.post("/panel/setting/cleanDatabase");
+                    if (res && res.success) {
+                        const count = res.obj ? (res.obj.totalCleaned || 0) : 0;
+                        const tmpl = '{{ i18n "pages.settings.toasts.cleanSuccess" }}';
+                        this.$message.success(tmpl.replace('{count}', count));
+                        await this.fetchDBStatus();
+                    } else if (!res || !res.msg) {
+                        this.$message.error('Error cleaning database');
+                    }
+                } catch (e) {
+                    this.$message.error(e.message || 'Error cleaning database');
+                } finally {
+                    this.dbCleaning = false;
+                }
+            },
+            async factoryResetDatabase() {
+                this.dbFactoryResetting = true;
+                try {
+                    const res = await HttpUtil.post("/panel/setting/factoryReset");
+                    if (res && res.success) {
+                        this.$message.success('{{ i18n "pages.settings.toasts.factoryResetSuccess" }}');
+                        try {
+                            sessionStorage.clear();
+                            localStorage.clear();
+                        } catch (e) {}
+                        setTimeout(() => {
+                            window.location.replace(basePath);
+                        }, 1200);
+                    } else if (res && res.msg) {
+                        this.$message.error(res.msg);
+                    } else {
+                        this.$message.error('Error performing factory reset');
+                    }
+                } catch (e) {
+                    this.$message.error(e.message || 'Error performing factory reset');
+                } finally {
+                    this.dbFactoryResetting = false;
+                }
+            },
         },
         computed: {
+            dbIntegrityOk() {
+                const status = String(this.dbStatus?.integrityCheck || '').trim().toLowerCase();
+                return status === 'ok' || status.startsWith('ok ') || status.startsWith('ok(');
+            },
+            dbIntegrityTagColor() {
+                if (!this.dbStatus?.integrityCheck) return 'blue';
+                return this.dbIntegrityOk ? 'green' : 'red';
+            },
+            dbIntegrityIconType() {
+                if (!this.dbStatus?.integrityCheck) return 'sync';
+                return this.dbIntegrityOk ? 'check-circle' : 'close-circle';
+            },
             fragment: {
                 get: function () {
                     return this.allSetting?.subJsonFragment != "";
@@ -878,36 +2150,48 @@
             },
             fragmentPackets: {
                 get: function () {
-                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).settings.fragment.packets : "";
+                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).packets : "";
                 },
                 set: function (v) {
                     if (v != "") {
                         newFragment = JSON.parse(this.allSetting.subJsonFragment);
-                        newFragment.settings.fragment.packets = v;
+                        newFragment.packets = v;
                         this.allSetting.subJsonFragment = JSON.stringify(newFragment);
                     }
                 }
             },
             fragmentLength: {
                 get: function () {
-                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).settings.fragment.length : "";
+                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).length : "";
                 },
                 set: function (v) {
                     if (v != "") {
                         newFragment = JSON.parse(this.allSetting.subJsonFragment);
-                        newFragment.settings.fragment.length = v;
+                        newFragment.length = v;
                         this.allSetting.subJsonFragment = JSON.stringify(newFragment);
                     }
                 }
             },
             fragmentInterval: {
                 get: function () {
-                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).settings.fragment.interval : "";
+                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).interval : "";
                 },
                 set: function (v) {
                     if (v != "") {
                         newFragment = JSON.parse(this.allSetting.subJsonFragment);
-                        newFragment.settings.fragment.interval = v;
+                        newFragment.interval = v;
+                        this.allSetting.subJsonFragment = JSON.stringify(newFragment);
+                    }
+                }
+            },
+            fragmentMaxSplit: {
+                get: function () {
+                    return this.fragment ? JSON.parse(this.allSetting.subJsonFragment).maxSplit : "";
+                },
+                set: function (v) {
+                    if (v != "") {
+                        newFragment = JSON.parse(this.allSetting.subJsonFragment);
+                        newFragment.maxSplit = v;
                         this.allSetting.subJsonFragment = JSON.stringify(newFragment);
                     }
                 }
@@ -926,13 +2210,11 @@
             },
             noisesArray: {
                 get() {
-                    return this.noises ? JSON.parse(this.allSetting.subJsonNoises).settings.noises : [];
+                    return this.noises ? JSON.parse(this.allSetting.subJsonNoises) : [];
                 },
                 set(value) {
                     if (this.noises) {
-                        const newNoises = JSON.parse(this.allSetting.subJsonNoises);
-                        newNoises.settings.noises = value;
-                        this.allSetting.subJsonNoises = JSON.stringify(newNoises);
+                        this.allSetting.subJsonNoises = JSON.stringify(value);
                     }
                 }
             },
@@ -1033,6 +2315,7 @@
             confAlerts: {
                 get: function () {
                     if (!this.allSetting) return [];
+                    if (!this.allSetting.showInsecureWarning) return [];
                     var alerts = [];
                     if (window.location.protocol !== "https:") alerts.push('{{ i18n "secAlertSSL" }}');
                     if (this.allSetting.webPort == 2053) alerts.push('{{ i18n "secAlertPanelPort" }}');
@@ -1056,12 +2339,21 @@
                 }
             }
         },
+        watch: {
+            allSetting: {
+                deep: true,
+                handler() {
+                    this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);
+                },
+            },
+        },
         async mounted() {
-            await this.getAllSetting();
-            while (true) {
-                await PromiseUtil.sleep(1000);
-                this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);
-            }
+            this.entryHost = window.location.hostname;
+            this.entryPort = window.location.port;
+            this.entryProtocol = window.location.protocol;
+            this.entryIsIP = this._isIp(this.entryHost);
+            await Promise.all([this.getAllSetting(), this.fetchDBStatus(), this.fetchStaffList()]);
+            this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);
         }
     });
 </script>

@@ -1,8 +1,10 @@
-{{define "inboundModal"}}
-<a-modal id="inbound-modal" v-model="inModal.visible" :title="inModal.title" :dialog-style="{ top: '20px' }"
-         @ok="inModal.ok" :confirm-loading="inModal.confirmLoading" :closable="true" :mask-closable="false"
-         :class="themeSwitcher.currentTheme" :ok-text="inModal.okText" cancel-text='{{ i18n "close" }}'>
-    {{template "form/inbound"}}
+{{ define "inboundModal" }}
+<a-modal :class="themeSwitcher.currentTheme" :closable="true" :confirm-loading="inModal.confirmLoading" :dialog-style="{ top: '20px' }"
+         :mask-closable="false" :ok-button-props="{ props: { disabled: !inModal.isValid } }"
+         :ok-text="inModal.okText" :title="inModal.title" @cancel="inModal.close" @ok="inModal.ok"
+         cancel-text='{{ i18n "close" }}' id="inbound-modal" v-model="inModal.visible"
+         wrap-class-name="panel-modal panel-modal-xl">
+    {{ template "form/inbound" }}
 </a-modal>
 <script>
 
@@ -15,8 +17,31 @@
         confirm: null,
         inbound: new Inbound(),
         dbInbound: new DBInbound(),
+        activeKey: 'form',
+        cm: null,
+        isValid: true,
+        cmOptions: {
+            lineNumbers: true,
+            mode: 'application/json',
+            theme: 'xq',
+            lint: true,
+            lineWrapping: true,
+            styleActiveLine: true,
+            matchBrackets: true,
+            smartIndent: true,
+            tabSize: 2,
+            lineWiseCopyCut: false,
+            foldGutter: true,
+            gutters: [
+                'CodeMirror-lint-markers',
+                'CodeMirror-linenumbers',
+                'CodeMirror-foldgutter',
+            ],
+        },
         ok() {
-            ObjectUtil.execute(inModal.confirm, inModal.inbound, inModal.dbInbound);
+            if (inModal.isValid) {
+                ObjectUtil.execute(inModal.confirm, inModal.inbound, inModal.dbInbound);
+            }
         },
         show({
                  title = '',
@@ -27,6 +52,7 @@
                  },
                  isEdit = false
              }) {
+            this.destroyEditor();
             this.title = title;
             this.okText = okText;
             if (inbound) {
@@ -40,15 +66,56 @@
                 this.dbInbound = new DBInbound();
             }
             this.confirm = confirm;
+            this.activeKey = 'form';
+            this.isValid = true;
             this.visible = true;
             this.isEdit = isEdit;
         },
         close() {
+            inModal.destroyEditor();
             inModal.visible = false;
             inModal.loading(false);
         },
         loading(loading = true) {
             inModal.confirmLoading = loading;
+        },
+        destroyEditor() {
+            if (this.cm != null) {
+                this.cm.toTextArea();
+                this.cm = null;
+            }
+        },
+        toggleJson(jsonTab) {
+            this.destroyEditor();
+            if (!jsonTab) {
+                this.activeKey = 'form';
+                this.isValid = true;
+                return;
+            }
+
+            const textArea = document.getElementById('inboundJson');
+            textArea.value = JSON.stringify(this.inbound.toJson(), null, 2);
+            this.cm = CodeMirror.fromTextArea(textArea, this.cmOptions);
+            this.cm.on('change', editor => this.applyJson(editor.getValue()));
+            this.activeKey = 'json';
+            this.isValid = true;
+            Vue.nextTick(() => {
+                if (this.cm != null) this.cm.refresh();
+            });
+        },
+        applyJson(value) {
+            try {
+                const json = JSON.parse(value);
+                if (json == null || Array.isArray(json) || typeof json !== 'object' ||
+                    !Object.values(Protocols).includes(json.protocol)) {
+                    this.isValid = false;
+                    return;
+                }
+                this.inbound = Inbound.fromJson(json);
+                this.isValid = true;
+            } catch (error) {
+                this.isValid = false;
+            }
         },
     };
 
@@ -68,34 +135,54 @@
                 return inModal.isEdit;
             },
             get client() {
-                return inModal.inbound.clients[0];
+                return inModal.inbound.clients && inModal.inbound.clients.length > 0 ? inModal.inbound.clients[0] : null;
             },
             get datepicker() {
                 return app.datepicker;
+            },
+            get nodes() {
+                return (typeof app !== 'undefined' && Array.isArray(app.nodes)) ? app.nodes : [];
             },
             get delayedExpireDays() {
                 return this.client && this.client.expiryTime < 0 ? this.client.expiryTime / -86400000 : 0;
             },
             set delayedExpireDays(days) {
-                this.client.expiryTime = -86400000 * days;
+                if (this.client) {
+                    this.client.expiryTime = -86400000 * days;
+                }
             },
             get externalProxy() {
                 return this.inbound.stream.externalProxy.length > 0;
             },
             set externalProxy(value) {
                 if (value) {
-                    inModal.inbound.stream.externalProxy = [{
-                        forceTls: "same",
-                        dest: window.location.hostname,
-                        port: inModal.inbound.port,
-                        remark: ""
-                    }];
+                    const defaultHost = (inModal.dbInbound.nodeId > 0 && !ObjectUtil.isEmpty(inModal.dbInbound.nodeAddress))
+                        ? inModal.dbInbound.nodeAddress
+                        : window.location.hostname;
+                    inModal.inbound.stream.externalProxy = [new ExternalProxy(
+                        "same",
+                        defaultHost,
+                        inModal.inbound.port,
+                        ""
+                    )];
                 } else {
                     inModal.inbound.stream.externalProxy = [];
                 }
             }
         },
         methods: {
+            onNodeChange(val) {
+                const n = this.nodes.find(item => item.id === val);
+                this.dbInbound.nodeAddress = n ? (n.address || '') : '';
+                this.dbInbound.nodeName = n ? (n.name || '') : '';
+            },
+            ensureRowTls(row) {
+                if (row.forceTls === 'tls') {
+                    if (!row.tlsSettings) {
+                        this.$set(row, 'tlsSettings', new ExternalProxy.TlsSettings());
+                    }
+                }
+            },
             streamNetworkChange() {
                 if (!inModal.inbound.canEnableTls()) {
                     this.inModal.inbound.stream.security = 'none';
@@ -109,19 +196,40 @@
                     });
                 }
             },
+            isValidBase64Key(key, expectedBytes) {
+                if (!key || typeof key !== 'string') return false;
+                try {
+                    const bin = atob(key.trim());
+                    return bin.length === expectedBytes;
+                } catch (e) {
+                    return false;
+                }
+            },
             SSMethodChange() {
-                if (this.inModal.inbound.isSSMultiUser) {
-                    if (this.inModal.inbound.settings.shadowsockses.length == 0) {
-                        this.inModal.inbound.settings.shadowsockses = [new Inbound.ShadowsocksSettings.Shadowsocks()];
+                const method = this.inModal.inbound.settings.method;
+                const is2022 = this.inModal.inbound.isSS2022;
+                const expectedBytes = (method && method.includes('128')) ? 16 : 32;
+
+                if (is2022) {
+                    if (!this.isValidBase64Key(this.inModal.inbound.settings.password, expectedBytes)) {
+                        this.inModal.inbound.settings.password = RandomUtil.randomShadowsocksPassword(method);
                     }
-                    if (!this.inModal.inbound.isSS2022) {
+                } else if (!this.inModal.inbound.settings.password) {
+                    this.inModal.inbound.settings.password = RandomUtil.randomShadowsocksPassword(method);
+                }
+
+                if (this.inModal.inbound.isSSMultiUser) {
+                    if (!is2022) {
                         this.inModal.inbound.settings.shadowsockses.forEach(client => {
-                            client.method = this.inModal.inbound.settings.method;
-                        })
+                            client.method = method;
+                        });
                     } else {
                         this.inModal.inbound.settings.shadowsockses.forEach(client => {
                             client.method = "";
-                        })
+                            if (!this.isValidBase64Key(client.password, expectedBytes)) {
+                                client.password = RandomUtil.randomShadowsocksPassword(method);
+                            }
+                        });
                     }
                 } else {
                     if (this.inModal.inbound.settings.shadowsockses.length > 0) {
@@ -161,21 +269,46 @@
                 this.inbound.stream.reality.mldsa65Seed = '';
                 this.inbound.stream.reality.settings.mldsa65Verify = '';
             },
-            async getNewEchCert() {
+            async getNewSelfSignedCert(certObj) {
                 inModal.loading(true);
-                const msg = await HttpUtil.post('/panel/api/server/getNewEchCert', {sni: inModal.inbound.stream.tls.sni});
+                const msg = await HttpUtil.get('/panel/api/server/getNewCert');
                 inModal.loading(false);
                 if (!msg.success) {
                     return;
                 }
-                inModal.inbound.stream.tls.echServerKeys = msg.obj.echServerKeys;
-                inModal.inbound.stream.tls.settings.echConfigList = msg.obj.echConfigList;
+                certObj.cert = msg.obj.cert;
+                certObj.key = msg.obj.key;
+            },
+            async getNewEchCert() {
+                const sni = inModal.inbound?.stream?.tls?.sni ? inModal.inbound.stream.tls.sni.trim() : '';
+                if (!sni) {
+                    Vue.prototype.$message.warning('{{ i18n "pages.inbounds.toasts.sniRequiredForEch" }}');
+                    return;
+                }
+                inModal.loading(true);
+                const msg = await HttpUtil.post('/panel/api/server/getNewEchCert', {sni: sni});
+                inModal.loading(false);
+                if (!msg.success) {
+                    return;
+                }
+                if (!inModal.inbound.stream.tls.settings) {
+                    inModal.inbound.stream.tls.settings = new TlsStreamSettings.Settings();
+                }
+                inModal.inbound.stream.tls.echServerKeys = msg.obj.echServerKeys ? msg.obj.echServerKeys.trim() : '';
+                inModal.inbound.stream.tls.settings.echConfigList = msg.obj.echConfigList ? msg.obj.echConfigList.trim() : '';
             },
             clearEchCert() {
                 this.inbound.stream.tls.echServerKeys = '';
-                this.inbound.stream.tls.settings.echConfigList = '';
+                if (this.inbound.stream.tls.settings) {
+                    this.inbound.stream.tls.settings.echConfigList = '';
+                }
             },
             async getNewVlessEnc() {
+                const selected = inModal.inbound.settings.selectedAuth;
+                if (!selected) {
+                    this.clearVlessEnc();
+                    return;
+                }
                 inModal.loading(true);
                 const msg = await HttpUtil.get('/panel/api/server/getNewVlessEnc');
                 inModal.loading(false);
@@ -185,7 +318,6 @@
                 }
 
                 const auths = msg.obj.auths || [];
-                const selected = inModal.inbound.settings.selectedAuth;
                 const block = auths.find(a => a.label === selected);
 
                 if (!block) {

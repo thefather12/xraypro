@@ -1,7 +1,7 @@
-{{define "ruleModal"}}
-<a-modal id="rule-modal" v-model="ruleModal.visible" :title="ruleModal.title" @ok="ruleModal.ok"
-         :confirm-loading="ruleModal.confirmLoading" :closable="true" :mask-closable="false" :ok-text="ruleModal.okText"
-         cancel-text='{{ i18n "close" }}' :class="themeSwitcher.currentTheme">
+{{ define "ruleModal" }}
+<a-modal :class="themeSwitcher.currentTheme" :closable="true" :confirm-loading="ruleModal.confirmLoading" :mask-closable="false"
+         :ok-text="ruleModal.okText" :title="ruleModal.title" @ok="ruleModal.ok" cancel-text='{{ i18n "close" }}'
+         id="rule-modal" v-model="ruleModal.visible" wrap-class-name="panel-modal panel-modal-lg">
     <a-form :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
         <a-form-item>
             <template slot="label">
@@ -13,7 +13,31 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.sourceIP" placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir"></a-input>
+            <a-input placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir" v-model.trim="ruleModal.rule.sourceIP"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Local IPs
+                    <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input placeholder="e.g. 127.0.0.1, 10.0.0.1" v-model.trim="ruleModal.rule.localIP"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Local Port
+                    <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input placeholder="e.g. 53,443,1000-2000" v-model.trim="ruleModal.rule.localPort"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -25,7 +49,7 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.sourcePort" placeholder="e.g. 53,443,1000-2000"></a-input>
+            <a-input placeholder="e.g. 53,443,1000-2000" v-model.trim="ruleModal.rule.sourcePort"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -37,33 +61,33 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.vlessRoute" placeholder="e.g. 53,443,1000-2000"></a-input>
+            <a-input placeholder="e.g. 0-255" v-model.trim="ruleModal.rule.vlessRoute"></a-input>
         </a-form-item>
         <a-form-item label='Network'>
-            <a-select v-model="ruleModal.rule.network" :dropdown-class-name="themeSwitcher.currentTheme">
-                <a-select-option v-for="x in ['','TCP','UDP','TCP,UDP']" :value="x">[[ x ]]</a-select-option>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" v-model="ruleModal.rule.network">
+                <a-select-option :value="x" v-for="x in ['','TCP','UDP','TCP,UDP']">[[ x ]]</a-select-option>
             </a-select>
         </a-form-item>
         <a-form-item label='Protocol'>
-            <a-select v-model="ruleModal.rule.protocol" mode="multiple"
-                      :dropdown-class-name="themeSwitcher.currentTheme">
-                <a-select-option v-for="x in ['http','tls','bittorrent','quic']" :value="x">[[ x ]]</a-select-option>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" mode="multiple"
+                      v-model="ruleModal.rule.protocol">
+                <a-select-option :value="x" v-for="x in ['http','tls','bittorrent','quic']">[[ x ]]</a-select-option>
             </a-select>
         </a-form-item>
         <a-form-item label='Attributes'>
-            <a-button icon="plus" size="small" style="margin-left: 10px"
-                      @click="ruleModal.rule.attrs.push(['', ''])"></a-button>
+            <a-button @click="ruleModal.rule.attrs.push(['', ''])" icon="plus" size="small"
+                      style="margin-left: 10px"></a-button>
         </a-form-item>
         <a-form-item :wrapper-col="{span: 24}">
             <a-input-group compact v-for="(attr,index) in ruleModal.rule.attrs">
-                <a-input style="width: 50%" v-model="attr[0]"
-                         placeholder='{{ i18n "pages.inbounds.stream.general.name" }}'>
+                <a-input placeholder='{{ i18n "pages.inbounds.stream.general.name" }}' style="width: 50%"
+                         v-model="attr[0]">
                     <template slot="addonBefore" style="margin: 0;">[[ index+1 ]]</template>
                 </a-input>
-                <a-input style="width: 50%" v-model="attr[1]"
-                         placeholder='{{ i18n "pages.inbounds.stream.general.value" }}'>
-                    <a-button icon="minus" slot="addonAfter" size="small"
-                              @click="ruleModal.rule.attrs.splice(index,1)"></a-button>
+                <a-input placeholder='{{ i18n "pages.inbounds.stream.general.value" }}' style="width: 50%"
+                         v-model="attr[1]">
+                    <a-button @click="ruleModal.rule.attrs.splice(index,1)" icon="minus" size="small"
+                              slot="addonAfter"></a-button>
                 </a-input>
             </a-input-group>
         </a-form-item>
@@ -77,7 +101,7 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.ip" placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir"></a-input>
+            <a-input placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir" v-model.trim="ruleModal.rule.ip"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -89,7 +113,7 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.domain" placeholder="e.g. google.com, geosite:cn"></a-input>
+            <a-input placeholder="e.g. google.com, geosite:cn" v-model.trim="ruleModal.rule.domain"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -101,7 +125,7 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.user" placeholder="e.g. email address"></a-input>
+            <a-input placeholder="e.g. email address" v-model.trim="ruleModal.rule.user"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -113,17 +137,17 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.port" placeholder="e.g. 53,443,1000-2000"></a-input>
+            <a-input placeholder="e.g. 53,443,1000-2000" v-model.trim="ruleModal.rule.port"></a-input>
         </a-form-item>
         <a-form-item label='Inbound Tags'>
-            <a-select v-model="ruleModal.rule.inboundTag" mode="multiple"
-                      :dropdown-class-name="themeSwitcher.currentTheme">
-                <a-select-option v-for="tag in ruleModal.inboundTags" :value="tag">[[ tag ]]</a-select-option>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" mode="multiple"
+                      v-model="ruleModal.rule.inboundTag">
+                <a-select-option :value="tag" v-for="tag in ruleModal.inboundTags">[[ tag ]]</a-select-option>
             </a-select>
         </a-form-item>
         <a-form-item label='Outbound Tag'>
-            <a-select v-model="ruleModal.rule.outboundTag" :dropdown-class-name="themeSwitcher.currentTheme">
-                <a-select-option v-for="tag in ruleModal.outboundTags" :value="tag">[[ tag ]]</a-select-option>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" v-model="ruleModal.rule.outboundTag">
+                <a-select-option :value="tag" v-for="tag in ruleModal.outboundTags">[[ tag ]]</a-select-option>
             </a-select>
         </a-form-item>
         <a-form-item>
@@ -136,8 +160,8 @@
                     <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-select v-model="ruleModal.rule.balancerTag" :dropdown-class-name="themeSwitcher.currentTheme">
-                <a-select-option v-for="tag in ruleModal.balancerTags" :value="tag">[[ tag ]]</a-select-option>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" v-model="ruleModal.rule.balancerTag">
+                <a-select-option :value="tag" v-for="tag in ruleModal.balancerTags">[[ tag ]]</a-select-option>
             </a-select>
         </a-form-item>
     </a-form>
@@ -155,6 +179,8 @@
             domain: "",
             ip: "",
             port: "",
+            localIP: "",
+            localPort: "",
             sourcePort: "",
             vlessRoute: "",
             network: "",
@@ -190,6 +216,8 @@
                 this.rule.domain = rule.domain ? rule.domain.join(',') : [];
                 this.rule.ip = rule.ip ? rule.ip.join(',') : [];
                 this.rule.port = rule.port;
+                this.rule.localIP = rule.localIP ? rule.localIP.join(',') : [];
+                this.rule.localPort = rule.localPort;
                 this.rule.sourcePort = rule.sourcePort;
                 this.rule.vlessRoute = rule.vlessRoute;
                 this.rule.network = rule.network;
@@ -205,6 +233,8 @@
                     domain: "",
                     ip: "",
                     port: "",
+                    localIP: "",
+                    localPort: "",
                     sourcePort: "",
                     vlessRoute: "",
                     network: "",
@@ -220,13 +250,18 @@
             this.isEdit = isEdit;
             this.inboundTags = app.templateSettings.inbounds.filter((i) => !ObjectUtil.isEmpty(i.tag)).map(obj => obj.tag);
             this.inboundTags.push(...app.inboundTags);
+            app.templateSettings.outbounds.filter(o => o.protocol === Protocols.VLESS && o.settings.reverse?.tag).forEach(o => {
+                this.inboundTags.push(o.settings.reverse.tag);
+            });
             if (app.enableDNS && !ObjectUtil.isEmpty(app.dnsTag)) this.inboundTags.push(app.dnsTag)
             this.outboundTags = ["", ...app.templateSettings.outbounds.filter((o) => !ObjectUtil.isEmpty(o.tag)).map(obj => obj.tag)];
-            if (app.templateSettings.reverse) {
-                if (app.templateSettings.reverse.bridges) {
-                    this.inboundTags.push(...app.templateSettings.reverse.bridges.map(b => b.tag));
-                }
-                if (app.templateSettings.reverse.portals) this.outboundTags.push(...app.templateSettings.reverse.portals.map(b => b.tag));
+            if (app.clientReverseTags) {
+                app.clientReverseTags.forEach(tag => {
+                    if (tag && !this.outboundTags.includes(tag)) {
+                        this.outboundTags.push(tag);
+                    }
+
+                });
             }
             if (app.templateSettings.routing && app.templateSettings.routing.balancers) {
                 this.balancerTags = ["", ...app.templateSettings.routing.balancers.filter((o) => !ObjectUtil.isEmpty(o.tag)).map(obj => obj.tag)];
@@ -244,14 +279,16 @@
             rule = {};
             newRule = {};
             rule.type = "field";
-            rule.domain = value.domain.length > 0 ? value.domain.split(',') : [];
-            rule.ip = value.ip.length > 0 ? value.ip.split(',') : [];
+            rule.domain = value.domain.length > 0 ? value.domain.split(',').map(s => s.trim()) : [];
+            rule.ip = value.ip.length > 0 ? value.ip.split(',').map(s => s.trim()) : [];
             rule.port = value.port;
+            rule.localIP = value.localIP.length > 0 ? value.localIP.split(',').map(s => s.trim()) : [];
+            rule.localPort = value.localPort;
             rule.sourcePort = value.sourcePort;
             rule.vlessRoute = value.vlessRoute;
             rule.network = value.network;
-            rule.sourceIP = value.sourceIP.length > 0 ? value.sourceIP.split(',') : [];
-            rule.user = value.user.length > 0 ? value.user.split(',') : [];
+            rule.sourceIP = value.sourceIP.length > 0 ? value.sourceIP.split(',').map(s => s.trim()) : [];
+            rule.user = value.user.length > 0 ? value.user.split(',').map(s => s.trim()) : [];
             rule.inboundTag = value.inboundTag;
             rule.protocol = value.protocol;
             rule.attrs = Object.fromEntries(value.attrs);
