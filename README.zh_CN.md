@@ -9,20 +9,30 @@
 **一个更好的面板 • 基于Xray Core构建**
 **该项目是 3x-ui 面板的一个分支。**
 
-[![](https://img.shields.io/github/v/release/AghayeCoder/tx-ui.svg)](https://github.com/AghayeCoder/tx-ui/releases)
-[![](https://img.shields.io/github/actions/workflow/status/AghayeCoder/tx-ui/release.yml.svg)](#)
-[![GO Version](https://img.shields.io/github/go-mod/go-version/AghayeCoder/tx-ui.svg)](#)
-[![Downloads](https://img.shields.io/github/downloads/AghayeCoder/tx-ui/total.svg)](#)
+[![](https://img.shields.io/github/v/release/Incognito-Coder/tx-ui.svg)](https://github.com/Incognito-Coder/tx-ui/releases)
+[![](https://img.shields.io/github/actions/workflow/status/Incognito-Coder/tx-ui/release.yml.svg)](#)
+[![GO Version](https://img.shields.io/github/go-mod/go-version/Incognito-Coder/tx-ui.svg)](#)
+[![Downloads](https://img.shields.io/github/downloads/Incognito-Coder/tx-ui/total.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 > **Disclaimer:** 此项目仅供个人学习交流，请不要用于非法目的，请不要在生产环境中使用。
 
 **如果此项目对你有用，请给一个**:star2:
 
+**USDT(TON):** ```UQD6dwK0jcZuJfH-xMPu4HcnXru9xMKVIzTy_2oZZm-HZzCl```
+
 ## 安装 & 升级
 
+```sh
+bash <(curl -Ls https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh)
 ```
-bash <(curl -Ls https://raw.githubusercontent.com/AghayeCoder/tx-ui/master/install.sh)
+
+OpenWrt 路由器 / POSIX `sh`（基于 musl libc，无需 `bash`）：
+
+```sh
+wget -qO- https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh | sh
+# 或使用 curl：
+curl -Ls https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh | sh
 ```
 
 ### SSL证书
@@ -83,48 +93,66 @@ certbot renew --dry-run
 
 #### 使用
 
-1. 若要将最新版本的压缩包直接下载到服务器，请运行以下命令：
+1. 若要将最新版本的压缩包直接下载到服务器或 OpenWrt 路由器，请运行以下命令：
 
 ```sh
 ARCH=$(uname -m)
 case "${ARCH}" in
-  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;; 
-  i*86 | x86) XUI_ARCH="386" ;; 
-  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;; 
-  armv7* | armv7) XUI_ARCH="armv7" ;; 
-  armv6* | armv6) XUI_ARCH="armv6" ;; 
-  armv5* | armv5) XUI_ARCH="armv5" ;; 
-  *) XUI_ARCH="amd64" ;; 
+  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;;
+  i*86 | x86) XUI_ARCH="386" ;;
+  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;;
+  armv7* | armv7) XUI_ARCH="armv7" ;;
+  armv6* | armv6) XUI_ARCH="armv6" ;;
+  armv5* | armv5) XUI_ARCH="armv5" ;;
+  riscv64) XUI_ARCH="riscv64" ;;
+  ppc64le | powerpc64le) XUI_ARCH="ppc64le" ;;
+  loongarch64 | loong64) XUI_ARCH="loong64" ;;
+  s390x) XUI_ARCH="s390x" ;;
+  mips64el) XUI_ARCH="mips64le" ;;
+  mips64)
+    if printf '\1' | od -to1 2>/dev/null | head -n1 | grep -q '001$'; then XUI_ARCH="mips64le"; else XUI_ARCH="mips64"; fi
+    ;;
+  mipsel) XUI_ARCH="mipsle" ;;
+  mips)
+    if [ -f /etc/openwrt_release ] && grep -qiE "mipsel|ramips|mt7621|mt7620|mt76x8" /etc/openwrt_release 2>/dev/null; then
+      XUI_ARCH="mipsle"
+    elif printf '\1' | od -to1 2>/dev/null | head -n1 | grep -q '001$'; then
+      XUI_ARCH="mipsle"
+    else
+      XUI_ARCH="mips"
+    fi
+    ;;
+  *) XUI_ARCH="amd64" ;;
 esac
 
-
-wget https://github.com/AghayeCoder/tx-ui/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
+# 提示：闪存空间较小的 OpenWrt 路由器建议先执行 cd /tmp 再下载
+wget https://github.com/Incognito-Coder/tx-ui/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
 ```
 
-2. 下载压缩包后，执行以下命令安装或升级 x-ui：
+2. 下载压缩包后，执行以下命令安装或升级 x-ui（同时兼容 `systemd` Linux 与 OpenWrt `procd`）：
 
 ```sh
-ARCH=$(uname -m)
-case "${ARCH}" in
-  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;; 
-  i*86 | x86) XUI_ARCH="386" ;; 
-  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;; 
-  armv7* | armv7) XUI_ARCH="armv7" ;; 
-  armv6* | armv6) XUI_ARCH="armv6" ;; 
-  armv5* | armv5) XUI_ARCH="armv5" ;; 
-  *) XUI_ARCH="amd64" ;; 
-esac
-
-cd /root/ 
+# 请确认已按步骤 1 设置 XUI_ARCH，并在压缩包所在目录执行：
 rm -rf x-ui/ /usr/local/x-ui/ /usr/bin/x-ui
 tar zxvf x-ui-linux-${XUI_ARCH}.tar.gz
-chmod +x x-ui/x-ui x-ui/bin/xray-linux-* x-ui/x-ui.sh
-cp x-ui/x-ui.sh /usr/bin/x-ui
-cp -f x-ui/x-ui.service /etc/systemd/system/
-mv x-ui/ /usr/local/
-systemctl daemon-reload
-systemctl enable x-ui
-systemctl restart x-ui
+chmod +x x-ui/x-ui x-ui/bin/* x-ui/x-ui.sh x-ui/x-ui.init 2>/dev/null || true
+cp -f x-ui/x-ui.sh /usr/bin/x-ui
+mkdir -p /usr/local /etc/x-ui
+
+if [ -f /etc/openwrt_release ] || { [ -x /sbin/procd ] && ! command -v systemctl >/dev/null 2>&1; }; then
+  # OpenWrt 依赖（如缺失）：opkg update && opkg install ca-bundle
+  cp -f x-ui/x-ui.init /etc/init.d/x-ui
+  chmod +x /etc/init.d/x-ui
+  mv x-ui/ /usr/local/
+  /etc/init.d/x-ui enable
+  /etc/init.d/x-ui restart
+else
+  cp -f x-ui/x-ui.service /etc/systemd/system/
+  mv x-ui/ /usr/local/
+  systemctl daemon-reload
+  systemctl enable x-ui
+  systemctl restart x-ui
+fi
 ```
 
 </details>
@@ -145,7 +173,7 @@ systemctl restart x-ui
 2. 克隆仓库：
 
    ```sh
-   git clone https://github.com/AghayeCoder/tx-ui.git
+   git clone https://github.com/Incognito-Coder/tx-ui.git
    cd tx-ui
    ```
 
@@ -165,7 +193,7 @@ systemctl restart x-ui
       --network=host \
       --restart=unless-stopped \
       --name tx-ui \
-      ghcr.io/aghayecoder/tx-ui:latest
+      ghcr.io/incognitocoder/tx-ui:latest
    ```
 
 更新至最新版本
@@ -244,7 +272,10 @@ location /sub {
 - Oracle Linux 8+
 - OpenSUSE Tubleweed
 - Amazon Linux 2023
-- Windows x64
+- Windows x64 / x86 / ARM64
+- macOS (Intel & Apple Silicon M1/M2/M3/M4)
+- FreeBSD
+- OpenBSD
 
 ## 支持的架构和设备
 
@@ -255,20 +286,25 @@ location /sub {
 
 - **amd64**: 这种流行的架构是个人计算机和服务器的标准，可以无缝地适应大多数现代操作系统。
 
-- **x86 / i386**: 这种架构在台式机和笔记本电脑中被广泛采用，得到了众多操作系统和应用程序的广泛支持，包括但不限于
-  Windows、macOS 和 Linux 系统。
+- **x86 / i386**: 这种架构在台式机和笔记本电脑中被广泛采用，得到了众多操作系统和应用程序的广泛支持，包括 Windows、macOS、Linux、FreeBSD 和 OpenBSD 系统。
 
-- **armv8 / arm64 / aarch64**: 这种架构专为智能手机和平板电脑等当代移动和嵌入式设备量身定制，以 Raspberry Pi 4、Raspberry
-  Pi 3、Raspberry Pi Zero 2/Zero 2 W、Orange Pi 3 LTS 等设备为例。
+- **armv8 / arm64 / aarch64**: 这种架构专为现代移动、桌面和嵌入式设备（Apple Silicon M1/M2/M3/M4、Raspberry Pi 4/5、Orange Pi 3/5 等）量身定制。
 
-- **armv7 / arm / arm32**: 作为较旧的移动和嵌入式设备的架构，它仍然广泛用于Orange Pi Zero LTS、Orange Pi PC Plus、Raspberry
-  Pi 2等设备。
+- **armv7 / arm / arm32**: 作为移动和嵌入式设备的架构，广泛用于 Orange Pi Zero LTS、Orange Pi PC Plus、Raspberry Pi 2/3 等设备。
 
-- **armv6 / arm / arm32**: 这种架构面向非常老旧的嵌入式设备，虽然不太普遍，但仍在使用中。Raspberry Pi 1、Raspberry Pi
-  Zero/Zero W 等设备都依赖于这种架构。
+- **armv6 / arm / arm32**: 这种架构面向低功耗嵌入式设备（Raspberry Pi 1、Raspberry Pi Zero/Zero W）。
 
-- **armv5 / arm / arm32**: 它是一种主要与早期嵌入式系统相关的旧架构，目前不太常见，但仍可能出现在早期 Raspberry Pi
-  版本和一些旧智能手机等传统设备中。
+- **armv5 / arm / arm32**: 主要与早期嵌入式系统相关的旧架构。
+
+- **mips64 / mips64le / mips32 / mips32le**: 用于路由器、网络硬件（OpenWrt/嵌入式 Linux 平台）和企业系统的 MIPS 架构。
+
+- **riscv64**: 用于现代嵌入式硬件和单板计算机（SiFive、Milk-V、StarFive）的 64 位 RISC-V 开源指令集架构。
+
+- **ppc64 / ppc64le**: 用于企业级服务器（IBM Power 系统）的 64 位 PowerPC 架构。
+
+- **s390x**: 常用于 IBM 大型机计算机，为企业工作负载提供高性能和可靠性。
+
+- **loong64**: 用于龙芯平台的 64 位 LoongArch 架构。
 
 </details>
 
@@ -290,20 +326,37 @@ location /sub {
 
 ## Features
 
-- 系统状态监控
-- 在所有入站和客户端中搜索
-- 深色/浅色主题
-- 支持多用户和多协议
-- 支持多种协议，包括 VMess、VLESS、Trojan、Shadowsocks、Dokodemo-door、Socks、HTTP、wireguard
-- 支持 XTLS 原生协议，包括 RPRX-Direct、Vision、REALITY
-- 流量统计、流量限制、过期时间限制
-- 可自定义的 Xray配置模板
-- 支持HTTPS访问面板（自建域名+SSL证书）
-- 支持一键式SSL证书申请和自动续费
-- 更多高级配置项目请参考面板
-- 修复了 API 路由（用户设置将使用 API 创建）
-- 支持通过面板中提供的不同项目更改配置。
-- 支持从面板导出/导入数据库
+- **远程节点与多面板按端口隔离 (`/panel/nodes`)**：将入站流量分配至运行轻量级 `x-ui node` 代理的外部服务器，同时保持面板集中管理用户、流量配额、到期时间、在线限制与订阅分发。支持按端口隔离服务 (`x-ui-node-<port>`) 与独立配置/日志目录 (`/etc/x-ui/node-<port>`)，允许多个独立面板安全共用同一台节点主机；配备单次往返遥测、批量流量提交与面板内远程 Xray 实时日志查看。
+- **终端节点控制与 SQLite ↔ PostgreSQL 安全迁移**：通过命令行管理单端口及多端口节点实例 (`x-ui node list|status|start|stop|restart|log|info|uninstall`，交互菜单选项 29)，兼容 `systemd`、OpenWrt `procd` 与 Alpine `openrc`；支持通过 `x-ui migrate sqlite-to-pg`、`x-ui migrate pg-to-sqlite` 与 `x-ui migrate test-pg` 在切换前验证连通性并完整保留布尔默认值进行事务级数据库迁移。
+- **内置订阅模版实时编辑器与即时预览**：集成 CodeMirror 代码编辑器与即时沙盒预览 iframe (`/previewSubTemplate`)，支持 HTML 与 Go 模板高亮、语法校验及热更新无需重启。
+- **PostgreSQL 多引擎数据库支持 (GORM)**：全面支持 PostgreSQL 与 SQLite 双引擎，具备高性能连接池，支持通过 `XUI_DB_TYPE=postgres`、环境变量或命令行交互菜单 (`x-ui database` / `x-ui migrate`) 快速切换。
+- **强化多管理员权限管理 (RBAC) 与入站范围控制**：支持 `admin`、`staff` 与 `viewer` 分级角色并采用默认拒绝 (fail-closed) 校验，提供权限预设、多选入站范围 (`AllowedInbounds`)、细粒度操作权限、自助修改密码 (`/panel/setting/updateSelfPassword`) 与最后管理员防降级保护，配备独立 403 页面。
+- **客户端直连 URI 与二维码快捷复制**：只读与普通员工可直接从客户端表格中一键复制连接 URI (`vless://`、`vmess://`、`trojan://`、`wg://` 等) 或查看单入站/多入站二维码。
+- **WireGuard 出站配置解析 (`wireguard://` 与 `.conf`)**：出站弹窗原生支持直接上传 `.conf` 配置文件并自动提取各项参数。
+- **一键恢复出厂设置 (Factory Reset)**：支持通过命令行 `x-ui reset`（脚本选项 28）或网页端数据库维护一键重置，自动销毁所有活动会话并重定向登录。
+- **CGO_ENABLED=0 纯 Go SQLite 双驱动架构**：通过编译标签自动适配（无 CGO 时采用 `glebarez/sqlite`），彻底解决交叉编译无 C 编译器时的运行时 stub 报错。
+- **现代化流畅 UI、对比度与动画优化**：护眼柔和浅色主题 (`#e8edf4`)、高对比度禁用按钮显示、卡片式多选权限网格与平滑过渡动画。
+- **支持 AmneziaWG (AWG 3.1) 协议**：原生内核与运行时集成、可配置抗深度包检测 (DPI) 垃圾包混淆 (`jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`)、RFC 7748 Curve25519 密钥对生成、一键导出 `.conf` 客户端配置文件及 `vpn://` / `wireguard://` 分享链接与二维码。
+- **集成 FakeTLS 的 MTProto 代理**：原生集成 `mtg` 多租户边车进程管理器、自动化 FakeTLS 域名伪装密钥生成 (`ee...`/`dd...`)、一键生成 Telegram 专属直连链接 (`tg://proxy`, `t.me/proxy`) 及二维码。
+- **External Proxy 外部接入端点覆盖**：支持在 WireGuard/AmneziaWG `.conf` 配置文件 (`Endpoint = dest:port`)、`vpn://` / `wireguard://` 链接与 Telegram `tg://proxy` 链接中直接应用外部代理域名与端口。
+- **内置交互式面板 API 文档 (`/panel/docs`)**：在网页端直接浏览、检索端点、一键复制路径并查看实时 cURL 与多语言调用示例。
+- **配置状态自动与手动回滚**：前置配置测试验证、核心即时退出崩溃监控，发生异常时自动降级恢复至 `config.json.last_working` 确保服务不中断。
+- **最新 Xray-core 核心 (v26.11.9)**：集成新默认指纹 `hellochrome_155` 及现代 uTLS 指纹列表、大幅扩展 TUN 模块 WFP 防泄漏能力（支持 all、allexceptlan、icmp、独立端口、端口范围及 CIDR 前缀）、Freedom 出站 `finalRules` 支持 `delay` 与独立 `logLevel`、XDRIVE Google Drive 后端槽位与预热优化，以及提升 VLESS Mux 默认并发限制（128 / 1024）。
+- **协议密码与密钥完全独立生成与保存**：针对 Trojan、Shadowsocks 2022（严格自动修正 16/32 字节 Base64 密钥与防错）、MASQUE、Hysteria、MTProto 及 WireGuard/AmneziaWG 提供独立的凭据生成与持久化存储。
+- **已连接设备跟踪与管理**：记录每个客户端的活跃连接设备（IP、客户端软件、操作系统及最后活跃时间），支持一键清理。
+- **数据库健康诊断与维护**：面板内置 SQLite 状态体检、WAL 截断、PRAGMA 优化、空间释放 (VACUUM) 与孤立破损记录清理。
+- **强制使用 HTTPS 安装与访问面板**
+- **系统状态监控**（CPU、内存、Swap、磁盘、网络实时吞吐量与连接数）
+- **在所有入站和客户端中搜索与筛选**
+- **深色、极黑 (Ultra Dark) 与浅色主题**
+- **支持多用户和多协议**：VMess、VLESS、Trojan、Shadowsocks、WireGuard、AmneziaWG (AWG 3.1)、MTProto (FakeTLS)、MASQUE、Hysteria、Tunnel、Socks、HTTP
+- 支持 XTLS 原生协议：RPRX-Direct、Vision、REALITY
+- 流量统计、流量配额限制、过期时间限制
+- 可自定义的 Xray 配置模板
+- 支持一键式 SSL 证书申请与自动续期
+- 完整 100% 国际化多语言支持（涵盖 13 种语言）
+- 支持从面板导出与导入数据库
+- 内置面板应用更新程序
 
 ## 默认面板设置
 
@@ -477,42 +530,101 @@ Web 面板通过 Telegram Bot 支持每日流量、面板登录、数据库备�
 <details>
   <summary>点击查看 API 路由</summary>
 
-#### 使用
+#### 完整文档
 
-- [API 文档](https://www.postman.com/aghayecoder/tx-ui/collection/q1l5l0u/tx-ui)
-- `/login` 使用 `POST` 用户名称 & 密码： `{username: '', password: ''}` 登录
-- `/panel/api/inbounds` 以下操作的基础：
+- **内置交互式面板文档**：可直接在 TX-UI 面板的 `/panel/docs` 页面查看并交互测试。
+- **完整 API 规范与多语言代码示例**：参阅 [API.md](API.md)
+- [Postman 接口集合](https://www.postman.com/incognito-coder/tx-ui/collection/q1l5l0u/tx-ui)
+- 身份认证：向 `/login` 发送 `POST` 请求（携带 `{ "username": "admin", "password": "..." }`）即可自动设置会话 Cookie。
 
-|   方法   | 路径                                 | 操作                    |
-|:------:|------------------------------------|-----------------------|
-| `GET`  | `"/list"`                          | 获取所有入站                |
-| `GET`  | `"/get/:id"`                       | 获取所有入站以及inbound.id    |
-| `GET`  | `"/getClientTraffics/:email"`      | 通过电子邮件获取客户端流量         |
-| `GET`  | `"/createbackup"`                  | Telegram 机器人向管理员发送备份  |
-| `POST` | `"/add"`                           | 添加入站                  |
-| `POST` | `"/del/:id"`                       | 删除入站                  |
-| `POST` | `"/update/:id"`                    | 更新入站                  |
-| `POST` | `"/clientIps/:email"`              | 客户端 IP 地址             |
-| `POST` | `"/clearClientIps/:email"`         | 清除客户端 IP 地址           |
-| `POST` | `"/addClient"`                     | 将客户端添加到入站             |
-| `POST` | `"/:id/delClient/:clientId"`       | 通过 clientId* 删除客户端    |
-| `POST` | `"/updateClient/:clientId"`        | 通过 clientId* 更新客户端    |
-| `POST` | `"/updateClientTraffic/:email"`    | 通过电子邮件更新客户端流量，值以字节为单位 |
-| `POST` | `"/:id/resetClientTraffic/:email"` | 重置客户端的流量              |
-| `POST` | `"/resetAllTraffics"`              | 重置所有入站的流量             |
-| `POST` | `"/resetAllClientTraffics/:id"`    | 重置入站中所有客户端的流量         |
-| `POST` | `"/delDepletedClients/:id"`        | 删除入站耗尽的客户端 （-1： all）  |
-| `POST` | `"/onlines"`                       | 获取在线用户 （ 电子邮件列表 ）     |
-| `POST` | `"/depleted"`                      | 获取耗尽的用户（电子邮件列表）       |
-| `POST` | `"/disabled"`                      | 获取已禁用用户（电子邮件列表）       |
+#### 客户端接口 (`/panel/api/clients`)
 
-\*- `clientId` 项应该使用下列数据
+| 方法 | 路径 | 说明 |
+|:---:|------|-----|
+| `GET` | `"/list"` | 获取所有客户端及其流量统计、过期时间与入站绑定信息 |
+| `GET` | `"/get/:id"` | 根据唯一 ID 获取指定客户端配置 |
+| `POST` | `"/create"` | 新建客户端并指定专属协议凭据 (`password`, `ssPassword`, `masquePass`, `auth`, `secret`, `privateKey`, `publicKey`, `preSharedKey`) |
+| `POST` | `"/bulkCreate"` | 批量生成客户端 |
+| `POST` | `"/update/:id"` | 更新客户端配置与配额 |
+| `POST` | `"/del/:id"` | 删除客户端 |
+| `POST` | `"/bulkDel"` | 批量删除客户端 |
+| `POST` | `"/:id/toggle"` | 快捷启用或禁用客户端 |
+| `GET` | `"/:id/links"` | 获取客户端关联绑定的所有入站 ID |
+| `POST` | `"/:id/addLink"` | 将客户端关联至指定入站 |
+| `POST` | `"/:id/setLinks"` | 批量重置并替换客户端入站绑定 |
+| `POST` | `"/:id/removeLink/:inboundId"` | 解除客户端与指定入站的绑定 |
+| `GET` | `"/:id/traffic"` | 获取客户端实时上行与下行流量统计 |
+| `POST` | `"/:id/resetTraffic"` | 重置客户端已用流量并在未过期时恢复启用 |
+| `POST` | `"/resetAllTraffics"` | 重置所有客户端的流量计数器 |
+| `POST` | `"/delDepleted"` | 清理删除所有流量耗尽或已过期的客户端 |
+| `GET` | `"/:id/devices"` | 获取客户端的已连接设备历史（IP、系统、应用等） |
+| `POST` | `"/:id/clearDevices"` | 清空客户端已连接设备记录 |
 
-- `client.id`  VMESS and VLESS
-- `client.password`  TROJAN
-- `client.email`  Shadowsocks
+#### 入站接口 (`/panel/api/inbounds`)
 
-- [<img src="https://run.pstmn.io/button.svg" alt="Run In Postman" style="width: 128px; height: 32px;">](https://app.getpostman.com/run-collection/5146551-dda3cab3-0e33-485f-96f9-d4262f437ac5?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D5146551-dda3cab3-0e33-485f-96f9-d4262f437ac5%26entityType%3Dcollection%26workspaceId%3Dd64f609f-485a-4951-9b8f-876b3f917124)
+| 方法 | 路径 | 说明 |
+|:---:|------|-----|
+| `GET` | `"/list"` | 获取所有代理入站规则 |
+| `GET` | `"/get/:id"` | 根据入站 ID 获取详情 |
+| `GET` | `"/getClientTraffics/:email"` | 根据邮箱获取客户端流量 |
+| `GET` | `"/getClientTrafficsById/:id"` | 根据 ID 获取客户端流量 |
+| `POST` | `"/add"` | 新增代理入站配置 |
+| `POST` | `"/del/:id"` | 删除指定入站规则 |
+| `POST` | `"/update/:id"` | 更新指定入站规则 |
+| `POST` | `"/reorder"` | 调整入站规则排序 |
+| `POST` | `"/clientIps/:email"` | 获取客户端连接 IP 记录 |
+| `POST` | `"/clearClientIps/:email"` | 清除客户端连接 IP 记录 |
+| `POST` | `"/updateClientTraffic/:email"` | 调整客户端流量配额（单位为字节） |
+| `POST` | `"/:id/resetClientTraffic/:email"` | 重置入站中指定客户端的流量 |
+| `POST` | `"/resetAllTraffics"` | 重置所有入站的汇总流量 |
+| `POST` | `"/resetAllClientTraffics/:id"` | 重置入站中所有客户端的流量 (-1 表示全部) |
+| `POST` | `"/delDepletedClients/:id"` | 删除入站中耗尽/过期的客户端 (-1 表示全部) |
+| `POST` | `"/onlines"` | 获取当前在线的客户端邮箱列表 |
+| `POST` | `"/depleted"` | 获取已耗尽配额的客户端邮箱列表 |
+| `POST` | `"/disabled"` | 获取已禁用的客户端邮箱列表 |
+
+#### 系统与服务接口 (`/panel/api/server`)
+
+| 方法 | 路径 | 说明 |
+|:---:|------|-----|
+| `GET` | `"/status"` | 获取 CPU、内存、磁盘状态及 Xray 运行状况 |
+| `POST` | `"/restartXrayService"` | 重启 Xray 核心服务 |
+| `POST` | `"/stopXrayService"` | 停止 Xray 核心服务 |
+| `POST` | `"/rollbackXrayConfig"` | 发生错误时回滚 Xray 配置至最后正常工作状态 |
+| `GET` | `"/getRollbackStatus"` | 获取当前回滚状态及触发原因 |
+| `GET` | `"/getXrayVersion"` | 获取当前已安装的 Xray 核心版本 |
+| `GET` | `"/getConfigJson"` | 获取正在运行的激活 config.json 文件 |
+| `GET` | `"/getDb"` | 下载 SQLite 数据库备份文件 |
+| `POST` | `"/importDB"` | 通过上传 .db 文件恢复数据库 |
+| `POST` | `"/logs/:count"` | 获取面板最新日志记录 |
+| `POST` | `"/xraylogs/:count"` | 获取 Xray 核心最新日志记录 |
+| `GET` | `"/getNewUUID"` | 生成全新 UUID v4 |
+| `GET` | `"/getNewX25519Cert"` | 生成 Reality X25519 密钥对 |
+| `POST` | `"/installPanel"` | 更新或安装面板程序包 |
+
+#### 设置与数据库维护接口 (`/panel/setting`)
+
+| 方法 | 路径 | 说明 |
+|:---:|------|-----|
+| `POST` | `"/all"` | 获取全部面板配置项 |
+| `POST` | `"/update"` | 保存更新面板配置项 |
+| `POST` | `"/restartPanel"` | 平滑重启面板 Web 进程 |
+| `POST` | `"/dbStatus"` | 检查 SQLite 数据库大小、WAL 日志与完整性 |
+| `POST` | `"/optimizeDatabase"` | 执行数据库优化 (WAL 截断与 PRAGMA 优化) |
+| `POST` | `"/vacuumDatabase"` | 碎片整理并通过 VACUUM 释放磁盘空间 |
+| `POST` | `"/cleanDatabase"` | 扫描并清理孤立破损数据行 |
+
+#### Xray 高级配置接口 (`/panel/xray`)
+
+| 方法 | 路径 | 说明 |
+|:---:|------|-----|
+| `POST` | `"/"` | 获取完整的高级 Xray 模板配置 |
+| `POST` | `"/update"` | 保存并应用高级 Xray 规则 |
+| `POST` | `"/rollback"` | 在 Xray 设置中回滚至上一次正常工作配置 |
+| `GET` | `"/getRollbackStatus"` | 查询回滚标识与详细原因 |
+| `POST` | `"/testOutbound"` | 测试出站连通性与网络延迟 |
+| `GET` | `"/getOutboundsTraffic"` | 获取出站标签累计流量 |
+| `POST` | `"/resetOutboundsTraffic"` | 重置出站流量计数器 |
 
 </details>
 
@@ -541,12 +653,7 @@ XUI_BIN_FOLDER="bin" XUI_DB_FOLDER="/etc/x-ui" go build main.go
 
 ## 订阅 UI
 
-您可以使用此代码库为您的面板创建订阅 UI [TX-UI 主题中心](https://github.com/AghayeCoder/TX-ThemeHub)
-
-## 感谢
-
-- [@Incognito-Coder](https://github.com/incognito-coder) 对本项目的贡献
-- 特别感谢所有贡献者
+您可以使用此代码库为您的面板创建订阅 UI [TX-UI 主题中心](https://github.com/Incognito-Coder/TX-ThemeHub)
 
 ## 致谢
 
@@ -555,6 +662,6 @@ XUI_BIN_FOLDER="bin" XUI_DB_FOLDER="/etc/x-ui" go build main.go
 - [Russia v2ray rules](https://github.com/runetfreedom/russia-v2ray-rules-dat) (License: **GPL-3.0**): _This repository
   contains automatically updated V2Ray routing rules based on data on blocked domains and addresses in Russia._
 
-## Star趋势
+## Star History
 
-[![Stargazers over time](https://starchart.cc/AghayeCoder/tx-ui.svg?variant=adaptive)](https://starchart.cc/AghayeCoder/tx-ui)
+[![Star History Chart](https://api.star-history.com/chart?repos=incognito-coder/tx-ui&type=date&legend=bottom-right)](https://www.star-history.com/?repos=incognito-coder%2Ftx-ui&type=date&legend=bottom-right)

@@ -9,10 +9,10 @@
 **Un Panel Web Avanzado • Construido sobre Xray Core** \
 **Este proyecto es una bifurcación del panel 3x-ui.**
 
-[![](https://img.shields.io/github/v/release/AghayeCoder/tx-ui.svg)](https://github.com/AghayeCoder/tx-ui/releases)
-[![](https://img.shields.io/github/actions/workflow/status/AghayeCoder/tx-ui/release.yml.svg)](#)
-[![GO Version](https://img.shields.io/github/go-mod/go-version/AghayeCoder/tx-ui.svg)](#)
-[![Downloads](https://img.shields.io/github/downloads/AghayeCoder/tx-ui/total.svg)](#)
+[![](https://img.shields.io/github/v/release/Incognito-Coder/tx-ui.svg)](https://github.com/Incognito-Coder/tx-ui/releases)
+[![](https://img.shields.io/github/actions/workflow/status/Incognito-Coder/tx-ui/release.yml.svg)](#)
+[![GO Version](https://img.shields.io/github/go-mod/go-version/Incognito-Coder/tx-ui.svg)](#)
+[![Downloads](https://img.shields.io/github/downloads/Incognito-Coder/tx-ui/total.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 > **Descargo de responsabilidad:** Este proyecto es solo para aprendizaje personal y comunicación, por favor no lo uses
@@ -20,10 +20,20 @@
 
 **Si este proyecto te es útil, podrías considerar darle una**:star2:
 
+**USDT(TON):** ```UQD6dwK0jcZuJfH-xMPu4HcnXru9xMKVIzTy_2oZZm-HZzCl```
+
 ## Instalar y Actualizar
 
+```sh
+bash <(curl -Ls https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh)
 ```
-bash <(curl -Ls https://raw.githubusercontent.com/AghayeCoder/tx-ui/master/install.sh)
+
+Para routers OpenWrt / shell POSIX `sh` (musl libc, BusyBox `ash`, sin necesidad de `bash`):
+
+```sh
+wget -qO- https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh | sh
+# o con curl:
+curl -Ls https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh | sh
 ```
 
 ## Certificado SSL
@@ -88,49 +98,67 @@ siguiente:
 
 #### Uso
 
-1. Para descargar la última versión del paquete comprimido directamente en tu servidor, ejecuta el siguiente comando:
+1. Para descargar la última versión del paquete comprimido directamente en tu servidor o router OpenWrt, ejecuta el siguiente comando:
 
 ```sh
 ARCH=$(uname -m)
 case "${ARCH}" in
-  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;; 
-  i*86 | x86) XUI_ARCH="386" ;; 
-  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;; 
-  armv7* | armv7) XUI_ARCH="armv7" ;; 
-  armv6* | armv6) XUI_ARCH="armv6" ;; 
-  armv5* | armv5) XUI_ARCH="armv5" ;; 
-  *) XUI_ARCH="amd64" ;; 
+  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;;
+  i*86 | x86) XUI_ARCH="386" ;;
+  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;;
+  armv7* | armv7) XUI_ARCH="armv7" ;;
+  armv6* | armv6) XUI_ARCH="armv6" ;;
+  armv5* | armv5) XUI_ARCH="armv5" ;;
+  riscv64) XUI_ARCH="riscv64" ;;
+  ppc64le | powerpc64le) XUI_ARCH="ppc64le" ;;
+  loongarch64 | loong64) XUI_ARCH="loong64" ;;
+  s390x) XUI_ARCH="s390x" ;;
+  mips64el) XUI_ARCH="mips64le" ;;
+  mips64)
+    if printf '\1' | od -to1 2>/dev/null | head -n1 | grep -q '001$'; then XUI_ARCH="mips64le"; else XUI_ARCH="mips64"; fi
+    ;;
+  mipsel) XUI_ARCH="mipsle" ;;
+  mips)
+    if [ -f /etc/openwrt_release ] && grep -qiE "mipsel|ramips|mt7621|mt7620|mt76x8" /etc/openwrt_release 2>/dev/null; then
+      XUI_ARCH="mipsle"
+    elif printf '\1' | od -to1 2>/dev/null | head -n1 | grep -q '001$'; then
+      XUI_ARCH="mipsle"
+    else
+      XUI_ARCH="mips"
+    fi
+    ;;
+  *) XUI_ARCH="amd64" ;;
 esac
 
-
-wget https://github.com/AghayeCoder/tx-ui/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
+# Consejo: En routers OpenWrt con poco almacenamiento flash, ejecuta cd /tmp antes de descargar
+wget https://github.com/Incognito-Coder/tx-ui/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
 ```
 
 2. Una vez que se haya descargado el paquete comprimido, ejecuta los siguientes comandos para instalar o actualizar
-   x-ui:
+   x-ui (compatible con Linux `systemd` y OpenWrt `procd`):
 
 ```sh
-ARCH=$(uname -m)
-case "${ARCH}" in
-  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;; 
-  i*86 | x86) XUI_ARCH="386" ;; 
-  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;; 
-  armv7* | armv7) XUI_ARCH="armv7" ;; 
-  armv6* | armv6) XUI_ARCH="armv6" ;; 
-  armv5* | armv5) XUI_ARCH="armv5" ;; 
-  *) XUI_ARCH="amd64" ;; 
-esac
-
-cd /root/ 
+# Asegúrate de tener XUI_ARCH definido como en el paso 1, y ejecuta en la carpeta de descarga:
 rm -rf x-ui/ /usr/local/x-ui/ /usr/bin/x-ui
 tar zxvf x-ui-linux-${XUI_ARCH}.tar.gz
-chmod +x x-ui/x-ui x-ui/bin/xray-linux-* x-ui/x-ui.sh
-cp x-ui/x-ui.sh /usr/bin/x-ui
-cp -f x-ui/x-ui.service /etc/systemd/system/
-mv x-ui/ /usr/local/
-systemctl daemon-reload
-systemctl enable x-ui
-systemctl restart x-ui
+chmod +x x-ui/x-ui x-ui/bin/* x-ui/x-ui.sh x-ui/x-ui.init 2>/dev/null || true
+cp -f x-ui/x-ui.sh /usr/bin/x-ui
+mkdir -p /usr/local /etc/x-ui
+
+if [ -f /etc/openwrt_release ] || { [ -x /sbin/procd ] && ! command -v systemctl >/dev/null 2>&1; }; then
+  # Requisitos OpenWrt (si faltan): opkg update && opkg install ca-bundle
+  cp -f x-ui/x-ui.init /etc/init.d/x-ui
+  chmod +x /etc/init.d/x-ui
+  mv x-ui/ /usr/local/
+  /etc/init.d/x-ui enable
+  /etc/init.d/x-ui restart
+else
+  cp -f x-ui/x-ui.service /etc/systemd/system/
+  mv x-ui/ /usr/local/
+  systemctl daemon-reload
+  systemctl enable x-ui
+  systemctl restart x-ui
+fi
 ```
 
 </details>
@@ -151,7 +179,7 @@ systemctl restart x-ui
 2. Clona el Repositorio del Proyecto:
 
    ```sh
-   git clone https://github.com/AghayeCoder/tx-ui.git
+   git clone https://github.com/Incognito-Coder/tx-ui.git
    cd tx-ui
    ```
 
@@ -171,7 +199,7 @@ systemctl restart x-ui
       --network=host \
       --restart=unless-stopped \
       --name tx-ui \
-      ghcr.io/aghayecoder/tx-ui:latest
+      ghcr.io/incognitocoder/tx-ui:latest
    ```
 
 actualizar a la última versión
@@ -250,36 +278,39 @@ location /sub {
 - Oracle Linux 8+
 - OpenSUSE Tubleweed
 - Amazon Linux 2023
-- Windows x64
+- Windows x64 / x86 / ARM64
+- macOS (Intel & Apple Silicon M1/M2/M3/M4)
+- FreeBSD
+- OpenBSD
 
 ## Arquitecturas y Dispositivos Compatibles
 
 <details>
   <summary>Haz clic para detalles de arquitecturas y dispositivos compatibles</summary>
 
-Nuestra plataforma ofrece compatibilidad con una amplia gama de arquitecturas y dispositivos, garantizando flexibilidad
-en diversos entornos informáticos. A continuación se presentan las principales arquitecturas que admitimos:
+Nuestra plataforma ofrece compatibilidad con una amplia gama de arquitecturas y dispositivos, garantizando flexibilidad en diversos entornos informáticos. A continuación se presentan las principales arquitecturas que admitimos:
 
-- **amd64**: Esta arquitectura predominante es la estándar para computadoras personales y servidores, y admite la
-  mayoría de los sistemas operativos modernos sin problemas.
+- **amd64**: Esta arquitectura predominante es la estándar para computadoras personales y servidores, y admite la mayoría de los sistemas operativos modernos.
 
-- **x86 / i386**: Ampliamente adoptada en computadoras de escritorio y portátiles, esta arquitectura cuenta con un
-  amplio soporte de numerosos sistemas operativos y aplicaciones, incluidos, entre otros, Windows, macOS y sistemas
-  Linux.
+- **x86 / i386**: Ampliamente adoptada en computadoras de escritorio y portátiles, incluidos sistemas Windows, macOS, Linux, FreeBSD y OpenBSD.
 
-- **armv8 / arm64 / aarch64**: Diseñada para dispositivos móviles y embebidos contemporáneos, como teléfonos
-  inteligentes y tabletas, esta arquitectura está ejemplificada por dispositivos como Raspberry Pi 4, Raspberry Pi 3,
-  Raspberry Pi Zero 2/Zero 2 W, Orange Pi 3 LTS, entre otros.
+- **armv8 / arm64 / aarch64**: Diseñada para dispositivos móviles, de escritorio y embebidos contemporáneos (Apple Silicon M1/M2/M3/M4, Raspberry Pi 4/5, Orange Pi 3/5, etc.).
 
-- **armv7 / arm / arm32**: Sirve como arquitectura para dispositivos móviles y embebidos más antiguos, y sigue siendo
-  ampliamente utilizada en dispositivos como Orange Pi Zero LTS, Orange Pi PC Plus, Raspberry Pi 2, entre otros.
+- **armv7 / arm / arm32**: Sirve como arquitectura para dispositivos móviles y embebidos como Orange Pi Zero LTS, Orange Pi PC Plus, Raspberry Pi 2/3, entre otros.
 
-- **armv6 / arm / arm32**: Orientada a dispositivos embebidos muy antiguos, esta arquitectura, aunque menos común,
-  todavía se utiliza. Dispositivos como Raspberry Pi 1, Raspberry Pi Zero/Zero W, dependen de esta arquitectura.
+- **armv6 / arm / arm32**: Orientada a dispositivos embebidos de bajo consumo (Raspberry Pi 1, Raspberry Pi Zero/Zero W).
 
-- **armv5 / arm / arm32**: Una arquitectura más antigua asociada principalmente con sistemas embebidos tempranos, es
-  menos común hoy en día pero aún puede encontrarse en dispositivos heredados como versiones antiguas de Raspberry Pi y
-  algunos teléfonos inteligentes más antiguos.
+- **armv5 / arm / arm32**: Una arquitectura más antigua asociada con sistemas embebidos heredados.
+
+- **mips64 / mips64le / mips32 / mips32le**: Arquitecturas MIPS para enrutadores, hardware de red (plataformas OpenWrt/Linux embebido) y sistemas corporativos.
+
+- **riscv64**: Arquitectura de conjunto de instrucciones abiertas RISC-V de 64 bits para hardware embebido moderno y computadoras de placa única (SiFive, Milk-V, StarFive).
+
+- **ppc64 / ppc64le**: Arquitectura PowerPC de 64 bits para servidores empresariales (sistemas IBM Power).
+
+- **s390x**: Esta arquitectura se utiliza comúnmente en computadoras mainframe de IBM y ofrece alto rendimiento y confiabilidad.
+
+- **loong64**: Arquitectura LoongArch de 64 bits para plataformas Loongson.
 
 </details>
 
@@ -301,20 +332,36 @@ en diversos entornos informáticos. A continuación se presentan las principales
 
 ## Características
 
+- **Nodos Remotos y Aislamiento Multi-Panel por Puerto (`/panel/nodes`)**: Conecta servidores de salida externos mediante el agente `x-ui node` manteniendo clientes, cuotas, expiraciones y suscripciones centralizadas. Incluye servicios aislados por puerto (`x-ui-node-<port>`) y directorios dedicados (`/etc/x-ui/node-<port>`) para compartir un mismo servidor de nodo entre múltiples paneles, telemetría en una sola petición y visor de logs Xray remotos en vivo.
+- **Control de Nodos desde CLI y Migración Segura SQLite ↔ PostgreSQL**: Gestión de nodos desde terminal (`x-ui node list|status|start|stop|restart|log|info|uninstall`, opción 29) compatible con `systemd`, OpenWrt `procd` y Alpine `openrc`, junto con migración transaccional y verificación de conexión previa vía `x-ui migrate sqlite-to-pg`, `x-ui migrate pg-to-sqlite` y `x-ui migrate test-pg`.
+- **Editor en Vivo de Plantillas de Suscripción en el Panel**: Editor de código integrado con vista previa en tiempo real en iframe seguro (`/previewSubTemplate`), resaltado de sintaxis Go Template y HTML, validación de sintaxis y aplicación instantánea sin reiniciar.
+- **Soporte Multimotor para Bases de Datos PostgreSQL (GORM)**: Soporte completo para PostgreSQL junto con SQLite, con agrupación de conexiones de alta concurrencia, configurable vía `XUI_DB_TYPE=postgres`, variables de entorno o menú CLI (`x-ui database` / `x-ui migrate`).
+- **Gestión de Acceso de Personal (RBAC) Endurecida**: Roles `admin`, `staff` y `viewer` con seguridad fail-closed, presets rápidos de permisos, selector múltiple de `AllowedInbounds`, cambio de contraseña propio (`/panel/setting/updateSelfPassword`), protección del último administrador y página personalizada 403 Forbidden.
+- **Acceso Directo a URIs de Conexión y Códigos QR para Viewer**: Copia rápida de enlaces de conexión (`vless://`, `vmess://`, `trojan://`, `wg://`, etc.) y generación de códigos QR directamente desde la tabla de clientes.
+- **Analizador de Configuraciones WireGuard (`wireguard://` y `.conf`)**: Carga directa de archivos `.conf` en el modal de salidas y extracción automática de parámetros.
+- **Restablecimiento de Fábrica con un Clic (Factory Reset)**: Limpieza completa y reinicialización de la base de datos con credenciales de administrador por defecto mediante `x-ui reset` (opción 28) o en los ajustes del panel con destrucción inmediata de sesiones.
+- **Controlador Pure-Go SQLite para Compilación CGO_ENABLED=0**: Arquitectura de doble controlador (`glebarez/sqlite` sin CGO), eliminando errores de stub al realizar compilación cruzada sin compiladores C.
+- **Interfaz Fluida Moderna y Corrección de Contraste**: Tema claro refinado (`#e8edf4`), alta visibilidad en botones deshabilitados, casillas de verificación en tarjetas interactivas y animaciones suaves.
+- **Soporte de Protocolo AmneziaWG (AWG 3.1)**: Integración nativa con el kernel y el ejecutable, parámetros de ofuscación de paquetes basura anti-DPI (`jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`), generación de pares de claves Curve25519 según RFC 7748, descarga de perfiles `.conf` en un clic y enlaces compartidos `vpn://` / `wireguard://`.
+- **Proxy MTProto con FakeTLS**: Supervisor sidecar nativo `mtg` multiusuario, generador automatizado de secretos FakeTLS con camuflaje de dominio (`ee...`/`dd...`), enlaces directos para Telegram (`tg://proxy`, `t.me/proxy`) y códigos QR.
+- **Soporte de External Proxy para Configuración y Enlaces**: Aplicación directa del host y puerto de proxy externo en archivos `.conf` de WireGuard/AmneziaWG (`Endpoint = dest:port`), enlaces `vpn://` / `wireguard://` y enlaces de Telegram `tg://proxy`.
+- **Documentación REST API Interactiva en el Panel (`/panel/docs`)**: Explora, busca, copia rutas y consulta fragmentos de código interactivos en cURL, Python y Node.js directamente dentro del panel web.
+- **Reversión Automática y Manual del Estado de Configuración**: Verificación previa de configuración, detección instantánea de caídas del núcleo y recuperación automática a `config.json.last_working` para evitar interrupciones del servicio.
+- **Núcleo Xray Actualizado (v26.11.9)**: Integración de la nueva huella digital `hellochrome_155` y opciones modernas de uTLS, protección contra fugas TUN WFP ampliada (`all`, `allexceptlan`, `icmp`, puertos, rangos y prefijos CIDR), `finalRules` en Freedom con `delay` y `logLevel`, optimizaciones de backend para XDRIVE Google Drive con anillos precalentados y aumento de la concurrencia predeterminada de Mux (128 / 1024).
+- **Generación y Persistencia Aislada de Credenciales por Protocolo**: Contraseñas dedicadas y claves para Trojan, Shadowsocks 2022 (generación estricta de claves Base64 de 16/32 bytes y autocorrección), MASQUE, Hysteria, MTProto y WireGuard/AmneziaWG.
+- **Gestión de Dispositivos Conectados**: Rastreo y administración de dispositivos conectados por cliente (IP, aplicación, SO, última conexión) con limpieza de historial.
+- **Salud y Mantenimiento de Base de Datos SQLite**: Diagnóstico en panel, truncado de WAL, optimización PRAGMA, desfragmentación VACUUM y limpieza de registros huérfanos.
 - Forzar la instalación del panel mediante HTTPS
-- Monitoreo del Estado del Sistema
-- Búsqueda dentro de todas las reglas de entrada y clientes
-- Tema Oscuro/Claro
-- Soporta multiusuario y multiprotocolo
-- Soporta protocolos, incluyendo VMess, VLESS, Trojan, Shadowsocks, Dokodemo-door, Socks, HTTP, wireguard
-- Soporta Protocolos nativos XTLS, incluyendo RPRX-Direct, Visión, REALITY
+- Monitoreo del Estado del Sistema (CPU, memoria, swap, disco, sockets TCP/UDP y tráfico en vivo)
+- Búsqueda y filtrado dentro de todas las reglas de entrada y clientes
+- Tema Oscuro, Ultra Dark y Claro
+- Soporta multiusuario y multiprotocolo: VMess, VLESS, Trojan, Shadowsocks, WireGuard, AmneziaWG (AWG 3.1), MTProto (FakeTLS), MASQUE, Hysteria, Tunnel, Socks, HTTP
+- Soporta Protocolos nativos XTLS: RPRX-Direct, Vision, REALITY
 - Estadísticas de tráfico, límite de tráfico, límite de tiempo de vencimiento
 - Plantillas de configuración de Xray personalizables
-- Soporta acceso HTTPS al panel (dominio proporcionado por uno mismo + certificado SSL)
-- Soporta la solicitud y renovación automática de certificados SSL con un clic
-- Para elementos de configuración más avanzados, consulta el panel
-- Corrige rutas de API (la configuración del usuario se creará con la API)
-- Soporta cambiar las configuraciones por diferentes elementos proporcionados en el panel.
+- Soporta acceso HTTPS al panel (dominio propio + certificado SSL)
+- Solicitud y renovación automática de certificados SSL con un clic
+- Internacionalización completa 100% en 13 idiomas
 - Soporta exportar/importar base de datos desde el panel
 - Actualizador de aplicaciones integrado
 
@@ -469,47 +516,106 @@ administradores del bot. (Puedes ingresar más de uno, solo sepáralos con ,)
 
 #### Uso
 
-- [Documentación de API](https://www.postman.com/aghayecoder/tx-ui/collection/q1l5l0u/tx-ui)
+- [Documentación de API](https://www.postman.com/incognito-coder/tx-ui/collection/q1l5l0u/tx-ui)
 - `/login` con `POST` datos de usuario: `{username: '', password: ''}` para iniciar sesión
 - `/panel/api/inbounds` base para las siguientes acciones:
 
-| Método | Ruta                               | Acción                                                                               |
-|:------:|------------------------------------|--------------------------------------------------------------------------------------|
-| `GET`  | `"/list"`                          | Obtener todas los Entradas                                                           |
-| `GET`  | `"/get/:id"`                       | Obtener Entrada con inbound.id                                                       |
-| `GET`  | `"/getClientTraffics/:email"`      | Obtener Tráficos del Cliente con email                                               |
-| `GET`  | `"/createbackup"`                  | El bot de Telegram envía copia de seguridad a los admins                             |
-| `POST` | `"/add"`                           | Agregar Entrada                                                                      |
-| `POST` | `"/del/:id"`                       | Eliminar Entrada                                                                     |
-| `POST` | `"/update/:id"`                    | Actualizar Entrada                                                                   |
-| `POST` | `"/clientIps/:email"`              | Dirección IP del Cliente                                                             |
-| `POST` | `"/clearClientIps/:email"`         | Borrar Dirección IP del Cliente                                                      |
-| `POST` | `"/addClient"`                     | Agregar Cliente a la Entrada                                                         |
-| `POST` | `"/:id/delClient/:clientId"`       | Eliminar Cliente por clientId*                                                       |
-| `POST` | `"/updateClient/:clientId"`        | Actualizar Cliente por clientId*                                                     |
-| `POST` | `"/updateClientTraffic/:email"`    | Actualizar el tráfico del cliente por correo electrónico, los valores están en bytes |
-| `POST` | `"/:id/resetClientTraffic/:email"` | Restablecer Tráfico del Cliente                                                      |
-| `POST` | `"/resetAllTraffics"`              | Restablecer tráfico de todos las Entradas                                            |
-| `POST` | `"/resetAllClientTraffics/:id"`    | Restablecer tráfico de todos los clientes en una Entrada                             |
-| `POST` | `"/delDepletedClients/:id"`        | Eliminar clientes agotados de la entrada (-1: todos)                                 |
-| `POST` | `"/onlines"`                       | Obtener usuarios en línea (lista de correos electrónicos)                            |
-| `POST` | `"/depleted"`                      | Obtener usuarios agotados (lista de correos electrónicos)                            |
-| `POST` | `"/disabled"`                      | Obtener usuarios desactivado (lista de correos electrónicos)                         |
+#### Documentación Completa
 
-*- El campo `clientId` debe llenarse por:
+- **Documentación Interactiva en el Panel:** Accesible directamente en `/panel/docs` en tu interfaz web de TX-UI.
+- **Especificación Completa y Ejemplos de Código:** Consulta [API.md](API.md)
+- [Colección de Postman](https://www.postman.com/incognito-coder/tx-ui/collection/q1l5l0u/tx-ui)
+- Autenticación: `POST /login` con `{ "username": "admin", "password": "..." }` establece la cookie de sesión.
 
-- `client.id` para VMESS y VLESS
-- `client.password` para TROJAN
-- `client.email` para Shadowsocks \ .
+#### API de Clientes (`/panel/api/clients`)
 
-`/panel/api/server` base para las siguientes acciones:
+| Método | Ruta | Acción |
+|:------:|------|--------|
+| `GET`  | `"/list"` | Obtener todos los clientes con detalles y enlaces de entrada |
+| `GET`  | `"/get/:id"` | Obtener cliente por ID |
+| `POST` | `"/create"` | Crear nuevo cliente con credenciales por protocolo (`password`, `ssPassword`, `masquePass`, `auth`, `secret`, `privateKey`, `publicKey`, `preSharedKey`) |
+| `POST` | `"/bulkCreate"` | Generación masiva de clientes |
+| `POST` | `"/update/:id"` | Actualizar configuración de cliente |
+| `POST` | `"/del/:id"` | Eliminar cliente |
+| `POST` | `"/bulkDel"` | Eliminación masiva de clientes |
+| `POST` | `"/:id/toggle"` | Habilitar o deshabilitar cliente |
+| `GET`  | `"/:id/links"` | Obtener entradas vinculadas al cliente |
+| `POST` | `"/:id/addLink"` | Vincular cliente a entrada |
+| `POST` | `"/:id/setLinks"` | Establecer todas las entradas vinculadas |
+| `POST` | `"/:id/removeLink/:inboundId"` | Desvincular de entrada específica |
+| `GET`  | `"/:id/traffic"` | Estadísticas de tráfico en tiempo real |
+| `POST` | `"/:id/resetTraffic"` | Restablecer tráfico del cliente |
+| `POST` | `"/resetAllTraffics"` | Restablecer tráfico de todos los clientes |
+| `POST` | `"/delDepleted"` | Eliminar clientes vencidos o agotados |
+| `GET`  | `"/:id/devices"` | Historial de dispositivos conectados (IP, SO, app) |
+| `POST` | `"/:id/clearDevices"` | Limpiar historial de dispositivos |
 
-| Método | Ruta                    | Acción                         |
-|:------:|-------------------------|--------------------------------|
-| `GET`  | `"/status"`             | Obtener el estado del servidor |
-| `GET`  | `"/restartXrayService"` | Reanudar xray-core             |
+#### API de Entradas (`/panel/api/inbounds`)
 
-[<img src="https://run.pstmn.io/button.svg" alt="Run In Postman" style="width: 128px; height: 32px;">](https://app.getpostman.com/run-collection/5146551-dda3cab3-0e33-485f-96f9-d4262f437ac5?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D5146551-dda3cab3-0e33-485f-96f9-d4262f437ac5%26entityType%3Dcollection%26workspaceId%3Dd64f609f-485a-4951-9b8f-876b3f917124)
+| Método | Ruta | Acción |
+|:------:|------|--------|
+| `GET`  | `"/list"` | Obtener todas las entradas |
+| `GET`  | `"/get/:id"` | Obtener entrada con inbound.id |
+| `GET`  | `"/getClientTraffics/:email"` | Obtener tráfico de cliente por email |
+| `GET`  | `"/getClientTrafficsById/:id"` | Obtener tráfico de cliente por ID |
+| `POST` | `"/add"` | Agregar entrada |
+| `POST` | `"/del/:id"` | Eliminar entrada |
+| `POST` | `"/update/:id"` | Actualizar entrada |
+| `POST` | `"/reorder"` | Reordenar entradas |
+| `POST` | `"/clientIps/:email"` | Registro de direcciones IP del cliente |
+| `POST` | `"/clearClientIps/:email"` | Limpiar registro de direcciones IP |
+| `POST` | `"/updateClientTraffic/:email"` | Actualizar tráfico del cliente manualmente (bytes) |
+| `POST` | `"/:id/resetClientTraffic/:email"` | Restablecer tráfico del cliente |
+| `POST` | `"/resetAllTraffics"` | Restablecer tráfico de todas las entradas |
+| `POST` | `"/resetAllClientTraffics/:id"` | Restablecer tráfico de todos los clientes (-1: todos) |
+| `POST` | `"/delDepletedClients/:id"` | Eliminar clientes agotados de la entrada (-1: todos) |
+| `POST` | `"/onlines"` | Obtener usuarios en línea (lista de correos) |
+| `POST` | `"/depleted"` | Obtener usuarios agotados (lista de correos) |
+| `POST` | `"/disabled"` | Obtener usuarios desactivados (lista de correos) |
+
+#### API de Servidor y Sistema (`/panel/api/server`)
+
+| Método | Ruta | Acción |
+|:------:|------|--------|
+| `GET`  | `"/status"` | Obtener estado de CPU, memoria, disco y núcleo Xray |
+| `POST` | `"/restartXrayService"` | Reiniciar servicio del núcleo Xray |
+| `POST` | `"/stopXrayService"` | Detener servicio del núcleo Xray |
+| `POST` | `"/rollbackXrayConfig"` | Revertir configuración a último estado funcional |
+| `GET`  | `"/getRollbackStatus"` | Estado y motivo de reversión de configuración |
+| `GET`  | `"/getXrayVersion"` | Versión instalada del núcleo Xray |
+| `GET`  | `"/getConfigJson"` | Obtener archivo activo config.json |
+| `GET`  | `"/getDb"` | Descargar copia de seguridad de la base de datos |
+| `POST` | `"/importDB"` | Restaurar base de datos desde archivo .db |
+| `POST` | `"/logs/:count"` | Ver registros del panel |
+| `POST` | `"/xraylogs/:count"` | Ver registros del núcleo Xray |
+| `GET`  | `"/getNewUUID"` | Generar UUID v4 aleatorio |
+| `GET`  | `"/getNewX25519Cert"` | Generar par de claves Reality X25519 |
+| `POST` | `"/installPanel"` | Actualizar o instalar paquete del panel |
+
+#### API de Configuración y Mantenimiento (`/panel/setting`)
+
+| Método | Ruta | Acción |
+|:------:|------|--------|
+| `POST` | `"/all"` | Obtener todas las configuraciones del panel |
+| `POST` | `"/update"` | Guardar y actualizar configuraciones |
+| `POST` | `"/restartPanel"` | Reiniciar ordenadamente el proceso web del panel |
+| `POST` | `"/dbStatus"` | Diagnóstico de base de datos SQLite, tamaño y WAL |
+| `POST` | `"/optimizeDatabase"` | Optimizar base de datos (truncar WAL y PRAGMA optimize) |
+| `POST` | `"/vacuumDatabase"` | Recuperar espacio en disco mediante VACUUM |
+| `POST` | `"/cleanDatabase"` | Buscar y eliminar filas huérfanas o dañadas |
+
+#### API de Configuración Avanzada Xray (`/panel/xray`)
+
+| Método | Ruta | Acción |
+|:------:|------|--------|
+| `POST` | `"/"` | Obtener configuración avanzada de plantilla Xray JSON |
+| `POST` | `"/update"` | Validar y guardar configuración avanzada |
+| `POST` | `"/rollback"` | Revertir a la última configuración funcional |
+| `GET`  | `"/getRollbackStatus"` | Obtener indicador y motivo de reversión |
+| `POST` | `"/testOutbound"` | Probar conectividad y latencia de salidas |
+| `GET`  | `"/getOutboundsTraffic"` | Tráfico acumulado por etiqueta de salida |
+| `POST` | `"/resetOutboundsTraffic"` | Restablecer contadores de tráfico de salida |
+
 </details>
 
 ## Variables de Entorno
@@ -538,12 +644,7 @@ XUI_BIN_FOLDER="bin" XUI_DB_FOLDER="/etc/x-ui" go build main.go
 ## Interfaz de usuario de suscripción
 
 Puedes usar este repositorio para crear una interfaz de usuario de suscripción para tu
-panel [TX-UI Theming Hub](https://github.com/AghayeCoder/TX-ThemeHub)
-
-## Gracias a
-
-- [@Incognito-Coder](https://github.com/incognito-coder) por su contribución en este proyecto
-- un agradecimiento especial a todos los colaboradores
+panel [TX-UI Theming Hub](https://github.com/Incognito-Coder/TX-ThemeHub)
 
 ## Reconocimientos
 
@@ -554,6 +655,6 @@ panel [TX-UI Theming Hub](https://github.com/AghayeCoder/TX-ThemeHub)
   contiene reglas de enrutamiento de V2Ray actualizadas automáticamente basadas en datos de dominios y direcciones
   bloqueados en Rusia._
 
-## Estrellas a lo largo del tiempo
+## Star History
 
-[![Stargazers over time](https://starchart.cc/AghayeCoder/tx-ui.svg?variant=adaptive)](https://starchart.cc/AghayeCoder/tx-ui)
+[![Star History Chart](https://api.star-history.com/chart?repos=incognito-coder/tx-ui&type=date&legend=bottom-right)](https://www.star-history.com/?repos=incognito-coder%2Ftx-ui&type=date&legend=bottom-right)

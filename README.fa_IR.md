@@ -9,10 +9,10 @@
 **یک پنل وب پیشرفته • ساخته شده بر روی هسته Xray**
 **این پروژه یک فورک از پنل 3x-ui است.**
 
-[![](https://img.shields.io/github/v/release/AghayeCoder/tx-ui.svg)](https://github.com/AghayeCoder/tx-ui/releases)
-[![](https://img.shields.io/github/actions/workflow/status/AghayeCoder/tx-ui/release.yml.svg)](#)
-[![GO Version](https://img.shields.io/github/go-mod/go-version/AghayeCoder/tx-ui.svg)](#)
-[![Downloads](https://img.shields.io/github/downloads/AghayeCoder/tx-ui/total.svg)](#)
+[![](https://img.shields.io/github/v/release/Incognito-Coder/tx-ui.svg)](https://github.com/Incognito-Coder/tx-ui/releases)
+[![](https://img.shields.io/github/actions/workflow/status/Incognito-Coder/tx-ui/release.yml.svg)](#)
+[![GO Version](https://img.shields.io/github/go-mod/go-version/Incognito-Coder/tx-ui.svg)](#)
+[![Downloads](https://img.shields.io/github/downloads/Incognito-Coder/tx-ui/total.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 > **سلب مسئولیت:** این پروژه فقط برای یادگیری و ارتباطات شخصی است، لطفاً از آن برای مقاصد غیرقانونی استفاده نکنید، لطفاً
@@ -20,10 +20,20 @@
 
 **اگر این پروژه برای شما مفید بود، ممکن است بخواهید به آن یک ستاره بدهید**:star2:
 
+**USDT(TON):** ```UQD6dwK0jcZuJfH-xMPu4HcnXru9xMKVIzTy_2oZZm-HZzCl```
+
 ## نصب و ارتقا
 
-```bash
-< (curl -Ls https://raw.githubusercontent.com/AghayeCoder/tx-ui/master/install.sh)
+```sh
+bash <(curl -Ls https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh)
+```
+
+برای روترهای OpenWrt و شل POSIX `sh` (مبتنی بر musl libc، بدون نیاز به `bash`):
+
+```sh
+wget -qO- https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh | sh
+# یا با curl:
+curl -Ls https://raw.githubusercontent.com/Incognito-Coder/tx-ui/master/install.sh | sh
 ```
 
 ## گواهی SSL
@@ -86,49 +96,66 @@ certbot renew --dry-run
 
 #### نحوه استفاده
 
-1. برای دانلود آخرین نسخه بسته فشرده به طور مستقیم روی سرور خود، دستور زیر را اجرا کنید:
+1. برای دانلود آخرین نسخه بسته فشرده به طور مستقیم روی سرور یا روتر OpenWrt خود، دستور زیر را اجرا کنید:
 
-```bash
+```sh
 ARCH=$(uname -m)
 case "${ARCH}" in
-  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;; 
-  i*86 | x86) XUI_ARCH="386" ;; 
-  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;; 
-  armv7* | armv7) XUI_ARCH="armv7" ;; 
-  armv6* | armv6) XUI_ARCH="armv6" ;; 
-  armv5* | armv5) XUI_ARCH="armv5" ;; 
-  s390x) echo 's390x' ;; 
-  *) XUI_ARCH="amd64" ;; 
+  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;;
+  i*86 | x86) XUI_ARCH="386" ;;
+  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;;
+  armv7* | armv7) XUI_ARCH="armv7" ;;
+  armv6* | armv6) XUI_ARCH="armv6" ;;
+  armv5* | armv5) XUI_ARCH="armv5" ;;
+  riscv64) XUI_ARCH="riscv64" ;;
+  ppc64le | powerpc64le) XUI_ARCH="ppc64le" ;;
+  loongarch64 | loong64) XUI_ARCH="loong64" ;;
+  s390x) XUI_ARCH="s390x" ;;
+  mips64el) XUI_ARCH="mips64le" ;;
+  mips64)
+    if printf '\1' | od -to1 2>/dev/null | head -n1 | grep -q '001$'; then XUI_ARCH="mips64le"; else XUI_ARCH="mips64"; fi
+    ;;
+  mipsel) XUI_ARCH="mipsle" ;;
+  mips)
+    if [ -f /etc/openwrt_release ] && grep -qiE "mipsel|ramips|mt7621|mt7620|mt76x8" /etc/openwrt_release 2>/dev/null; then
+      XUI_ARCH="mipsle"
+    elif printf '\1' | od -to1 2>/dev/null | head -n1 | grep -q '001$'; then
+      XUI_ARCH="mipsle"
+    else
+      XUI_ARCH="mips"
+    fi
+    ;;
+  *) XUI_ARCH="amd64" ;;
 esac
 
-
-wget https://github.com/AghayeCoder/tx-ui/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
+# نکته: در روترهای OpenWrt با حافظه فلش محدود، قبل از دانلود دستور cd /tmp را اجرا کنید
+wget https://github.com/Incognito-Coder/tx-ui/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
 ```
 
-2. پس از دانلود بسته فشرده، دستورات زیر را برای نصب یا ارتقا x-ui اجرا کنید:
+2. پس از دانلود بسته فشرده، دستورات زیر را برای نصب یا ارتقا x-ui اجرا کنید (پشتیبانی از لینوکس `systemd` و روتر OpenWrt `procd`):
 
-```bash
-ARCH=$(uname -m)
-case "${ARCH}" in
-  x86_64 | x64 | amd64) XUI_ARCH="amd64" ;; 
-  i*86 | x86) XUI_ARCH="386" ;; 
-  armv8* | armv8 | arm64 | aarch64) XUI_ARCH="arm64" ;; 
-  armv7* | armv7) XUI_ARCH="armv7" ;; 
-  armv6* | armv6) XUI_ARCH="armv6" ;; 
-  armv5* | armv5) XUI_ARCH="armv5" ;; 
-  s390x) echo 's390x' ;; 
-  *) XUI_ARCH="amd64" ;; 
-esac
-
-cd /root/ 
+```sh
+# با فرض تنظیم بودن XUI_ARCH از مرحله 1، در مسیر فایل دانلود شده اجرا کنید:
 rm -rf x-ui/ /usr/local/x-ui/ /usr/bin/x-ui
 tar zxvf x-ui-linux-${XUI_ARCH}.tar.gz
-chmod +x x-ui/x-ui x-ui/bin/xray-linux-* x-ui/x-ui.sh
-cp x-ui/x-ui.sh /usr/bin/x-ui
-cp -f x-ui/x-ui.service /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable x-ui
-systemctl restart x-ui
+chmod +x x-ui/x-ui x-ui/bin/* x-ui/x-ui.sh x-ui/x-ui.init 2>/dev/null || true
+cp -f x-ui/x-ui.sh /usr/bin/x-ui
+mkdir -p /usr/local /etc/x-ui
+
+if [ -f /etc/openwrt_release ] || { [ -x /sbin/procd ] && ! command -v systemctl >/dev/null 2>&1; }; then
+  # پیش‌نیاز OpenWrt (در صورت نبود): opkg update && opkg install ca-bundle
+  cp -f x-ui/x-ui.init /etc/init.d/x-ui
+  chmod +x /etc/init.d/x-ui
+  mv x-ui/ /usr/local/
+  /etc/init.d/x-ui enable
+  /etc/init.d/x-ui restart
+else
+  cp -f x-ui/x-ui.service /etc/systemd/system/
+  mv x-ui/ /usr/local/
+  systemctl daemon-reload
+  systemctl enable x-ui
+  systemctl restart x-ui
+fi
 ```
 
 </details>
@@ -149,7 +176,7 @@ systemctl restart x-ui
 2. **کلون کردن ریپازیتوری پروژه:**
 
    ```sh
-   git clone https://github.com/AghayeCoder/tx-ui.git
+   git clone https://github.com/Incognito-Coder/tx-ui.git
    cd tx-ui
    ```
 
@@ -172,7 +199,7 @@ systemctl restart x-ui
       --network=host \
       --restart=unless-stopped \
       --name tx-ui \
-      ghcr.io/aghayecoder/tx-ui:latest
+      ghcr.io/incognitocoder/tx-ui:latest
    ```
 
 4. **به‌روزرسانی به آخرین نسخه:**
@@ -251,7 +278,10 @@ location /sub {
 - Oracle Linux 8+
 - OpenSUSE Tubleweed
 - Amazon Linux 2023
-- Windows x64
+- Windows x64 / x86 / ARM64
+- macOS (Intel & Apple Silicon M1/M2/M3/M4)
+- FreeBSD
+- OpenBSD
 
 ## معماری‌ها و دستگاه‌های پشتیبانی شده
 
@@ -261,27 +291,27 @@ location /sub {
 پلتفرم ما با طیف متنوعی از معماری‌ها و دستگاه‌ها سازگاری دارد و انعطاف‌پذیری را در محیط‌های مختلف محاسباتی تضمین می‌کند.
 معماری‌های کلیدی که ما پشتیبانی می‌کنیم به شرح زیر است:
 
-- **amd64**: این معماری رایج، استاندارد کامپیوترهای شخصی و سرورها است و اکثر سیستم‌عامل‌های مدرن را به راحتی پشتیبانی
-  می‌کند.
+- **amd64**: این معماری رایج، استاندارد کامپیوترهای شخصی و سرورها است و اکثر سیستم‌عامل‌های مدرن را به راحتی پشتیبانی می‌کند.
 
-- **x86 / i386**: این معماری که به طور گسترده در کامپیوترهای رومیزی و لپ‌تاپ‌ها استفاده می‌شود، از پشتیبانی وسیع
-  سیستم‌عامل‌ها و برنامه‌های کاربردی متعددی از جمله، اما نه محدود به، سیستم‌های ویندوز، macOS و لینوکس برخوردار است.
+- **x86 / i386**: این معماری که به طور گسترده در کامپیوترهای رومیزی و لپ‌تاپ‌ها استفاده می‌شود، از پشتیبانی وسیع سیستم‌عامل‌ها و برنامه‌های کاربردی از جمله ویندوز، macOS، لینوکس، FreeBSD و OpenBSD برخوردار است.
 
-- **armv8 / arm64 / aarch64**: این معماری که برای دستگاه‌های موبایل و توکار (embedded) امروزی مانند گوشی‌های هوشمند و
-  تبلت‌ها طراحی شده است، در دستگاه‌هایی مانند Raspberry Pi 4، Raspberry Pi 3، Raspberry Pi Zero 2/Zero 2 W، Orange Pi 3
-  LTS و غیره به کار رفته است.
+- **armv8 / arm64 / aarch64**: این معماری برای دستگاه‌های مدرن موبایل، دسکتاپ و توکار (Apple Silicon M1/M2/M3/M4، Raspberry Pi 4/5، Orange Pi 3/5 و غیره) طراحی شده است.
 
-- **armv7 / arm / arm32**: این معماری که برای دستگاه‌های موبایل و توکار قدیمی‌تر استفاده می‌شود، همچنان به طور گسترده در
-  دستگاه‌هایی مانند Orange Pi Zero LTS، Orange Pi PC Plus، Raspberry Pi 2 و غیره کاربرد دارد.
+- **armv7 / arm / arm32**: این معماری برای دستگاه‌های موبایل و توکار مانند Orange Pi Zero LTS، Orange Pi PC Plus، Raspberry Pi 2/3 و غیره کاربرد دارد.
 
-- **armv6 / arm / arm32**: این معماری که برای دستگاه‌های توکار بسیار قدیمی طراحی شده، با وجود رواج کمتر، هنوز هم در حال
-  استفاده است. دستگاه‌هایی مانند Raspberry Pi 1، Raspberry Pi Zero/Zero W از این معماری استفاده می‌کنند.
+- **armv6 / arm / arm32**: برای دستگاه‌های توکار کم‌مصرف (Raspberry Pi 1، Raspberry Pi Zero/Zero W).
 
-- **armv5 / arm / arm32**: یک معماری قدیمی‌تر که عمدتاً با سیستم‌های توکار اولیه مرتبط است، امروزه کمتر رایج است اما
-  ممکن است هنوز در دستگاه‌های قدیمی مانند نسخه‌های اولیه Raspberry Pi و برخی گوشی‌های هوشمند قدیمی‌تر یافت شود.
+- **armv5 / arm / arm32**: یک معماری قدیمی‌تر که عمدتاً با سیستم‌های توکار اولیه مرتبط است.
 
-- **s390x**: این معماری معمولاً در کامپیوترهای مین‌فریم IBM استفاده می‌شود و عملکرد و قابلیت اطمینان بالایی را برای
-  بارهای کاری سازمانی ارائه می‌دهد.
+- **mips64 / mips64le / mips32 / mips32le**: معماری‌های MIPS برای روترها، تجهیزات شبکه (پلتفرم‌های OpenWrt/لینوکس توکار) و سرورها.
+
+- **riscv64**: معماری ۶۴ بیتی متن‌باز RISC-V برای سخت‌افزارهای مدرن توکار و کامپیوترهای تک‌بردی (SiFive، Milk-V، StarFive).
+
+- **ppc64 / ppc64le**: معماری ۶۴ بیتی PowerPC برای سرورهای سازمانی (سیستم‌های IBM Power).
+
+- **s390x**: این معماری معمولاً در کامپیوترهای مین‌فریم IBM استفاده می‌شود و عملکرد و قابلیت اطمینان بالایی را ارائه می‌دهد.
+
+- **loong64**: معماری ۶۴ بیتی LoongArch برای پلتفرم‌های Loongson.
 
 </details>
 
@@ -303,22 +333,38 @@ location /sub {
 
 ## ویژگی‌ها
 
-- نصب پنل با Force HTTPs
-- نظارت بر وضعیت سیستم
-- جستجو در میان تمام ورودی‌ها و کلاینت‌ها
-- تم تاریک/روشن
-- پشتیبانی از چند کاربر و چند پروتکل
-- پشتیبانی از پروتکل‌ها، از جمله VMESS، VLESS، Trojan، Shadowsocks، Dokodemo-door، Socks، HTTP، wireguard
-- پشتیبانی از پروتکل‌های بومی XTLS، از جمله RPRX-Direct، Vision، REALITY
-- آمار ترافیک، محدودیت ترافیک، محدودیت زمان انقضا
-- قالب‌های قابل تنظیم پیکربندی Xray
-- پشتیبانی از دسترسی به پنل با HTTPS (دامنه و گواهی SSL توسط خودتان ارائه می‌شود)
-- پشتیبانی از درخواست گواهی SSL با یک کلیک و تمدید خودکار
-- برای موارد پیکربندی پیشرفته‌تر، لطفاً به پنل مراجعه کنید
-- رفع مسیرهای API (تنظیمات کاربر با API ایجاد خواهد شد)
-- پشتیبانی از تغییر تنظیمات بر اساس موارد مختلف ارائه شده در پنل
-- پشتیبانی از صادرات/واردات پایگاه داده از پنل
-- به‌روزرسان داخلی برنامه
+- **نودهای راه دور و پشتیبانی از چند پنل روی یک سرور (`/panel/nodes`)**: اتصال سرورهای خروجی خارجی با اجرای ایجنت سبک `x-ui node` در حالی که مدیریت کاربران، سهمیه ترافیک، زمان انقضا، محدودیت آنلاین و سابسکریپشن‌ها به صورت متمرکز روی پنل اصلی انجام می‌شود. پشتیبانی از نام سرویس مبتنی بر پورت (`x-ui-node-<port>`) و جداسازی کامل مسیر داده، پیکربندی و لاگ (`/etc/x-ui/node-<port>`) برای اجرای هم‌زمان چند پنل مستقل روی یک سرور نود، تله‌متری تک‌رفت‌وبرگشتی و ثبت دسته‌ای ترافیک، و نمایش لحظه‌ای لاگ‌های Xray نود داخل پنل.
+- **کنترل کامل نود از ترمینال و مهاجرت ایمن SQLite ↔ PostgreSQL**: مدیریت نودهای تک‌پورت و چندپورت از طریق ترمینال (`x-ui node list|status|start|stop|restart|enable|disable|log|info|uninstall` و گزینه ۲۹ منو) روی systemd، OpenWrt `procd` و Alpine `openrc`. انتقال ایمن داده‌ها و جابه‌جایی بین دیتابیس‌ها با دستورات `x-ui migrate sqlite-to-pg`، `x-ui migrate pg-to-sqlite` و `x-ui migrate test-pg` همراه با تست اتصال پیش از تغییر فایل `.env` و حفظ دقیق مقادیر بولین.
+- **ویرایشگر زنده قالب سابسکریپشن درون پنل**: ویرایشگر پیشرفته با قابلیت آپلود فایل قالب (`sub.html`/`.tpl`)، پیش‌نمایش زنده در لحظه (`/previewSubTemplate`)، هایلایت کدهای HTML و تگ‌های Go Template، اعتبارسنجی سینتکس و ذخیره و اعمال آنی بدون نیاز به ریستارت پنل.
+- **پشتیبانی از دیتابیس PostgreSQL (GORM)**: پشتیبانی کامل از دیتابیس پستگرس در کنار اس‌کیولایت با استخر اتصالات با کارایی بالا، قابل تنظیم از طریق `XUI_DB_TYPE=postgres`، متغیرهای محیطی یا منوی CLI (`x-ui database` / `x-ui migrate`).
+- **مدیریت پیشرفته نقش‌ها و دسترسی‌های پرسنل (RBAC)**: سیستم کنترل دسترسی با نقش‌های `admin`، `staff` و `viewer` با سیاست پیش‌فرض بسته (fail-closed)، پیش‌تنظیمات سریع مجوزها، انتخاب چندگانه ورودی‌های مجاز (`AllowedInbounds`)، مجوزهای تفکیک‌شده (لاگ‌ها، بکاپ/ریستور، کنترل Xray، آپدیت Geo، ریست ترافیک، مشاهده لینک‌ها)، تغییر رمز عبور شخصی (`/panel/setting/updateSelfPassword`)، محافظت از آخرین ادمین و صفحه اختصاصی خطای ۴۰۳.
+- **دسترسی مستقیم بیننده (Viewer) به لینک‌های اتصال و QR**: کپی سریع URIهای کانفیگ (`vless://`، `vmess://`، `trojan://`، `wg://` و...) و مشاهده کدهای QR ورودی‌های متصل مستقیم از جدول کلاینت‌ها.
+- **پارس خودکار کانفیگ وایرگارد (`wireguard://` و `.conf`)**: امکان آپلود مستقیم فایل `.conf` در مودال خروجی‌ها (Outbounds) و استخراج و جایگذاری خودکار تمامی فیلدهای وایرگارد.
+- **بازنشانی به تنظیمات کارخانه (Factory Reset) با یک کلیک**: پاکسازی و ایجاد مجدد پایگاه‌داده با ادمین پیش‌فرض در CLI (`x-ui reset` / گزینه ۲۸) و تنظیمات پنل تحت بخش نگهداری پایگاه داده، همراه با نابودی فوری سشن و نشست‌های فعال.
+- **درایور Pure-Go برای SQLite در کامپایل با CGO_ENABLED=0**: معماری دو درایوره خودکار بر اساس تگ‌های کامپایل (`glebarez/sqlite` در حالت بدون CGO)، رفع کامل ارورهای مربوط به نبود کامپایلر C در کراس‌کامپایل.
+- **رابط کاربری روان و بهینه‌شده**: زمینه ملایم خاکستری در حالت روشن (`#e8edf4`) جهت جلوگیری از خستگی چشم، وضوح بالای دکمه‌های غیرفعال در تم روشن، چک‌باکس‌های کارتی، حذف افکت‌های blur سنگین روی کارت‌ها و تایمرهای هوشمند بدون بار اضافه روی مرورگر، و هماهنگی کامل ابزارک‌های موبایل در صفحات نودها، ورودی‌ها و کاربران.
+- **پشتیبانی از پروتکل امنزیا (AmneziaWG AWG 3.1)**: اجرای بومی و یکپارچه‌سازی با هسته، پارامترهای مبهم‌سازی پیشرفته ضد فیلترینگ (`jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`)، تولید جفت‌کلید Curve25519 استاندارد RFC 7748، دانلود فایل کانفیگ `.conf` با یک کلیک و لینک‌های موبایل (`vpn://`, `wireguard://`).
+- **پروکسی MTProto با FakeTLS**: رانر جانبی چندکاربره بومی `mtg`، تولید خودکار سکرت‌های FakeTLS با دامنه استتار (`ee...`/`dd...`)، لینک‌های اتصال مستقیم تلگرام (`tg://proxy`, `t.me/proxy`) و کدهای QR.
+- **اعمال آدرس و پورت External Proxy**: اعمال خودکار آدرس و پورت پروکسی خارجی در کانفیگ‌های WireGuard و AmneziaWG، لینک‌های `vpn://` / `wireguard://` و لینک‌های تلگرام `tg://proxy`.
+- **مستندات تعاملی API درون پنل (`/panel/docs`)**: بررسی، جستجو، کپی نقاط پایانی و مشاهده نمونه کدهای زنده cURL، پایتون و نود در خود رابط وب.
+- **بازگردانی خودکار و دستی وضعیت پیکربندی**: اعتبارسنجی پیش‌پرواز، تشخیص فوری خروج هسته و بازگشت خودکار به `config.json.last_working` جهت جلوگیری از قطعی سرویس.
+- **هسته به‌روز Xray (نسخه v26.11.9)**: پشتیبانی از فینگرپرینت جدید `hellochrome_155` و گزینه‌های مدرن uTLS، گسترش قوانین محافظت از نشت در TUN WFP (شامل all، allexceptlan، icmp، پورت‌ها و پیشوندهای CIDR)، ارتقای قوانین نهایی خروجی Freedom با `delay` و `logLevel`، بهینه‌سازی ترنسپورت XDRIVE برای گوگل درایو با استخرهای از پیش آماده و افزایش پیش‌فرض‌های همزمانی مالتی‌پلکس Mux (۱۲۸ / ۱۰۲۴).
+- **جداسازی کامل گذرواژه‌ها بر اساس پروتکل**: تولید و ذخیره اختصاصی برای تروجان، شادوساکس ۲۰۲۲ (کلید Base64 استاندارد ۱۶/۳۲ بایتی و اصلاح خودکار)، مسک (MASQUE)، هیستریا، ام‌تی‌پروتو و وایرگارد/امنزیا.
+- **مدیریت دستگاه‌های متصل**: ردیابی دستگاه‌های متصل هر کاربر (IP، برنامه، سیستم‌عامل و آخرین اتصال) با قابلیت پاکسازی تاریخچه.
+- **سلامت و نگهداری دیتابیس**: عیب‌یابی مستقیم پایگاه داده، کاهش حجم WAL، بهینه‌سازی PRAGMA، فشرده‌سازی VACUUM و پاکسازی رکوردهای یتیم.
+- **نصب پنل با Force HTTPS**
+- **نظارت بر وضعیت سیستم** (بار CPU، حافظه RAM، دیسک، اتصالات TCP/UDP و ترافیک زنده)
+- **جستجو و فیلتر** در میان تمام ورودی‌ها و کاربران
+- **پشتیبانی از تم‌های تیره، اولترا دارک و روشن**
+- **پشتیبانی از چند کاربر و چند پروتکل**: VMess، VLESS، Trojan، Shadowsocks، WireGuard، AmneziaWG (AWG 3.1)، MTProto (FakeTLS)، MASQUE، Hysteria، Tunnel، Socks، HTTP
+- **پشتیبانی از پروتکل‌های بومی XTLS**: شامل RPRX-Direct، Vision، REALITY
+- **آمار ترافیک، محدودیت ترافیک، محدودیت زمان انقضا**
+- **قالب‌های قابل تنظیم پیکربندی Xray**
+- **پشتیبانی از دسترسی به پنل با HTTPS** (دامنه و گواهی SSL)
+- **درخواست گواهی SSL با یک کلیک و تمدید خودکار**
+- **بومی‌سازی و ترجمه ۱۰۰٪ کامل** در تمامی ۱۳ زبان
+- **صادرات/واردات پایگاه داده از پنل**
+- **به‌روزرسان داخلی برنامه**
 
 ## تنظیمات پیش‌فرض پنل
 
@@ -335,12 +381,16 @@ location /sub {
 - **رمز عبور:** admin
 - **پورت:** 2053
 
-### مدیریت پایگاه داده:
+### مدیریت پایگاه داده و نودها از ترمینال:
 
-شما می‌توانید به راحتی پشتیبان‌گیری و بازیابی پایگاه داده را مستقیماً از پنل انجام دهید.
+شما می‌توانید به راحتی پشتیبان‌گیری، بازیابی، انتقال پایگاه داده و کنترل نودها را از پنل یا ترمینال انجام دهید.
 
-- **مسیر پایگاه داده:**
-    - /etc/x-ui/x-ui.db
+- **موتورهای پشتیبانی‌شده:**
+  - **SQLite (پیش‌فرض):** `/etc/x-ui/x-ui.db`
+  - **PostgreSQL:** قابل تنظیم از طریق `x-ui database` یا متغیرهای محیطی
+- **مهاجرت و جابه‌جایی دیتابیس در CLI:** اجرای `x-ui database` (گزینه ۲۷ در اسکریپت `x-ui.sh`)، `x-ui postgres` برای نصب و راه‌اندازی خودکار PostgreSQL محلی، یا اجرای مستقیم `x-ui migrate sqlite-to-pg`، `x-ui migrate pg-to-sqlite` و `x-ui migrate test-pg`.
+- **مدیریت نودها در CLI:** اجرای `x-ui node <list|status|start|stop|restart|enable|disable|log|info|uninstall>` (یا گزینه ۲۹ منوی تعاملی) جهت مدیریت سرویس‌های `x-ui-node-<port>` و نودهای قدیمی از ترمینال.
+- **بازنشانی کارخانه:** اجرای `x-ui reset` (گزینه ۲۸) یا استفاده از گزینه Factory Reset در تنظیمات پنل.
 
 ### مسیر پایه وب
 
@@ -466,49 +516,122 @@ location /sub {
 <details>
   <summary>برای جزئیات مسیرهای API کلیک کنید</summary>
 
-#### نحوه استفاده
+#### مستندات کامل
 
-- [مستندات API](https://www.postman.com/aghayecoder/tx-ui/collection/q1l5l0u/tx-ui)
-- `/login` با داده‌های کاربر `POST`: `{username: '', password: ''}` برای ورود
-- `/panel/api/inbounds` پایه برای اقدامات زیر:
+- **مستندات تعاملی درون پنل:** مستقیماً در مسیر `/panel/docs` در رابط وب پنل TX-UI در دسترس است.
+- **مشخصات کامل API و نمونه کدها:** مشاهده [API.md](API.md)
+- [مجموعه پست‌من (Postman)](https://www.postman.com/incognito-coder/tx-ui/collection/q1l5l0u/tx-ui)
+- احراز هویت: ارسال `POST /login` با `{ "username": "admin", "password": "..." }` کوکی سشن را تنظیم می‌کند.
 
-|  متد   | مسیر                               | عمل                                                      |
-|:------:|------------------------------------|----------------------------------------------------------|
-| `GET`  | `"/list"`                          | دریافت تمام ورودی‌ها                                     |
-| `GET`  | `"/get/:id"`                       | دریافت ورودی با inbound.id                               |
-| `GET`  | `"/getClientTraffics/:email"`      | دریافت ترافیک‌های کلاینت با ایمیل                        |
-| `GET`  | `"/getClientTrafficsById/:id"`     | دریافت ترافیک کلاینت با شناسه                            |
-| `GET`  | `"/createbackup"`                  | ربات تلگرام پشتیبان را برای ادمین‌ها ارسال می‌کند        |
-| `POST` | `"/add"`                           | افزودن ورودی                                             |
-| `POST` | `"/del/:id"`                       | حذف ورودی                                                |
-| `POST` | `"/update/:id"`                    | به‌روزرسانی ورودی                                        |
-| `POST` | `"/clientIps/:email"`              | آدرس IP کلاینت                                           |
-| `POST` | `"/clearClientIps/:email"`         | پاک کردن آدرس IP کلاینت                                  |
-| `POST` | `"/addClient"`                     | افزودن کلاینت به ورودی                                   |
-| `POST` | `"/:id/delClient/:clientId"`       | حذف کلاینت با clientId*                                  |
-| `POST` | `"/updateClient/:clientId"`        | به‌روزرسانی کلاینت با clientId*                          |
-| `POST` | `"/updateClientTraffic/:email"`    | به‌روزرسانی ترافیک کلاینت با ایمیل، مقادیر به بایت هستند |
-| `POST` | `"/:id/resetClientTraffic/:email"` | بازنشانی ترافیک کلاینت                                   |
-| `POST` | `"/resetAllTraffics"`              | بازنشانی ترافیک تمام ورودی‌ها                            |
-| `POST` | `"/resetAllClientTraffics/:id"`    | بازنشانی ترافیک تمام کلاینت‌ها در یک ورودی               |
-| `POST` | `"/delDepletedClients/:id"`        | حذف کلاینت‌های منقضی شده ورودی (-1: همه)                 |
-| `POST` | `"/onlines"`                       | دریافت کاربران آنلاین (لیست ایمیل‌ها)                    |
-| `POST` | `"/depleted"`                      | دریافت کاربران منقضی شده (لیست ایمیل‌ها)                 |
-| `POST` | `"/disabled"`                      | دریافت کاربران غیرفعال (لیست ایمیل‌ها)                   |
+#### API کاربران (`/panel/api/clients`)
 
-- فیلد `clientId` باید با موارد زیر پر شود:
+| متد | مسیر | عمل |
+|:---:|------|-----|
+| `GET` | `"/list"` | دریافت تمام کاربران با جزئیات و لینک‌های ورودی |
+| `GET` | `"/get/:id"` | دریافت اطلاعات یک کاربر با شناسه |
+| `POST` | `"/create"` | ایجاد کاربر جدید با گذرواژه‌های اختصاصی پروتکل‌ها (`password`, `ssPassword`, `masquePass`, `auth`, `secret`, `privateKey`, `publicKey`, `preSharedKey`) |
+| `POST` | `"/bulkCreate"` | ایجاد گروهی کاربران |
+| `POST` | `"/update/:id"` | به‌روزرسانی تنظیمات کاربر |
+| `POST` | `"/del/:id"` | حذف کاربر |
+| `POST` | `"/bulkDel"` | حذف گروهی کاربران |
+| `POST` | `"/:id/toggle"` | فعال یا غیرفعال کردن کاربر |
+| `GET` | `"/:id/links"` | دریافت ورودی‌های متصل به کاربر |
+| `POST` | `"/:id/addLink"` | اتصال کاربر به ورودی |
+| `POST` | `"/:id/setLinks"` | تنظیم تمام ورودی‌های متصل به کاربر |
+| `POST` | `"/:id/removeLink/:inboundId"` | حذف اتصال به ورودی مشخص |
+| `GET` | `"/:id/traffic"` | دریافت آمار لحظه‌ای ترافیک |
+| `POST` | `"/:id/resetTraffic"` | بازنشانی ترافیک کاربر |
+| `POST` | `"/resetAllTraffics"` | بازنشانی ترافیک تمام کاربران |
+| `POST` | `"/delDepleted"` | حذف تمام کاربران منقضی شده یا تمام شده |
+| `GET` | `"/:id/devices"` | دریافت سابقه دستگاه‌های متصل (IP، سیستم‌عامل، برنامه) |
+| `POST` | `"/:id/clearDevices"` | پاکسازی تاریخچه دستگاه‌های متصل |
 
-- `client.id` برای VMESS و VLESS
-- `client.password` برای TROJAN
-- `client.email` برای Shadowsocks \.
-  `/panel/api/server` پایه برای اقدامات زیر:
+#### API نودها (`/panel/api/nodes`)
 
-|  متد  | مسیر                    | عمل                       |
-|:-----:|-------------------------|---------------------------|
-| `GET` | `"/status"`             | دریافت وضعیت سرور         |
-| `GET` | `"/restartXrayService"` | راه‌اندازی مجدد هسته xray |
+| متد | مسیر | عمل |
+|:---:|------|-----|
+| `GET` | `"/summaries"` | دریافت خلاصه وضعیت نودها (با اعمال سطح دسترسی) |
+| `GET` | `"/list"` | فهرست کامل نودهای راه دور همراه با وضعیت و تله‌متری |
+| `GET` | `"/get/:id"` | دریافت جزئیات یک نود |
+| `GET` | `"/defaultTemplate"` | دریافت قالب JSON پیش‌فرض Xray برای نودها |
+| `POST` | `"/add"` | ثبت نود جدید و تولید گواهی TLS اختصاصی |
+| `POST` | `"/update/:id"` | ویرایش تنظیمات، ضریب مصرف یا قالب Xray نود |
+| `POST` | `"/del/:id"` | حذف نود |
+| `POST` | `"/:id/test"` | تست اتصال و دریافت وضعیت ایجنت نود |
+| `POST` | `"/:id/sync"` | همگام‌سازی فوری پیکربندی Xray روی نود |
+| `POST` | `"/syncAll"` | همگام‌سازی هم‌زمان تمامی نودهای فعال |
+| `POST` | `"/:id/stop"` | توقف هسته Xray روی نود راه دور |
+| `POST` | `"/:id/regenerateCert"` | بازتولید گواهی TLS و توکن احراز هویت نود |
+| `POST` | `"/:id/resetTraffic"` | بازنشانی آمار ترافیک نود |
+| `GET` | `"/:id/install"` | تولید اسکریپت نصب مبتنی بر پورت (`x-ui-node-<port>`) |
+| `GET` | `"/:id/logs"` | مشاهده خطوط انتهایی لاگ هسته Xray نود (`?count=` / `?limit=`) |
 
-[<img src="https://run.pstmn.io/button.svg" alt="Run In Postman" style="width: 128px; height: 32px;">](https://app.getpostman.com/run-collection/5146551-dda3cab3-0e33-485f-96f9-d4262f437ac5?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D5146551-dda3cab3-0e33-485f-96f9-d4262f437ac5%26entityType%3Dcollection%26workspaceId%3Dd64f609f-485a-4951-9b8f-876b3f917124)
+#### API ورودی‌ها (`/panel/api/inbounds`)
+
+| متد | مسیر | عمل |
+|:---:|------|-----|
+| `GET` | `"/list"` | دریافت تمام ورودی‌ها |
+| `GET` | `"/get/:id"` | دریافت ورودی با شناسه inbound.id |
+| `GET` | `"/getClientTraffics/:email"` | دریافت ترافیک کاربر بر اساس ایمیل |
+| `GET` | `"/getClientTrafficsById/:id"` | دریافت ترافیک کاربر با شناسه |
+| `POST` | `"/add"` | افزودن ورودی جدید |
+| `POST` | `"/del/:id"` | حذف ورودی |
+| `POST` | `"/update/:id"` | به‌روزرسانی تنظیمات ورودی |
+| `POST` | `"/reorder"` | مرتب‌سازی مجدد ورودی‌ها |
+| `POST` | `"/clientIps/:email"` | لاگ آدرس‌های IP کاربر |
+| `POST` | `"/clearClientIps/:email"` | پاکسازی لاگ آدرس‌های IP کاربر |
+| `POST` | `"/updateClientTraffic/:email"` | ویرایش دستی ترافیک کاربر (بایت) |
+| `POST` | `"/:id/resetClientTraffic/:email"` | بازنشانی ترافیک کاربر در یک ورودی |
+| `POST` | `"/resetAllTraffics"` | بازنشانی ترافیک تمام ورودی‌ها |
+| `POST` | `"/resetAllClientTraffics/:id"` | بازنشانی ترافیک کاربران در ورودی (-1: همه) |
+| `POST` | `"/delDepletedClients/:id"` | حذف کاربران منقضی در ورودی (-1: همه) |
+| `POST` | `"/onlines"` | دریافت لیست ایمیل کاربران آنلاین |
+| `POST` | `"/depleted"` | دریافت لیست ایمیل کاربران تمام شده |
+| `POST` | `"/disabled"` | دریافت لیست ایمیل کاربران غیرفعال |
+
+#### API سرور و سیستم (`/panel/api/server`)
+
+| متد | مسیر | عمل |
+|:---:|------|-----|
+| `GET` | `"/status"` | دریافت وضعیت CPU، حافظه، دیسک و هسته Xray |
+| `POST` | `"/restartXrayService"` | راه‌اندازی مجدد هسته Xray |
+| `POST` | `"/stopXrayService"` | متوقف کردن هسته Xray |
+| `POST` | `"/rollbackXrayConfig"` | بازگردانی پیکربندی Xray به آخرین وضعیت کارکرد |
+| `GET` | `"/getRollbackStatus"` | وضعیت و علت بازگردانی پیکربندی |
+| `GET` | `"/getXrayVersion"` | نسخه نصب شده هسته Xray |
+| `GET` | `"/getConfigJson"` | دریافت فایل config.json فعال |
+| `GET` | `"/getDb"` | دانلود فایل پشتیبان دیتابیس SQLite |
+| `POST` | `"/importDB"` | بازگردانی دیتابیس از فایل پشتیبان |
+| `POST` | `"/logs/:count"` | مشاهده لاگ‌های وب‌پنل |
+| `POST` | `"/xraylogs/:count"` | مشاهده لاگ‌های هسته Xray |
+| `GET` | `"/getNewUUID"` | تولید یک UUID v4 تصادفی |
+| `GET` | `"/getNewX25519Cert"` | تولید جفت‌کلید Reality X25519 |
+| `POST` | `"/installPanel"` | نصب یا ارتقای پکیج پنل |
+
+#### API تنظیمات و نگهداری دیتابیس (`/panel/setting`)
+
+| متد | مسیر | عمل |
+|:---:|------|-----|
+| `POST` | `"/all"` | دریافت تمامی تنظیمات پنل |
+| `POST` | `"/update"` | ذخیره و به‌روزرسانی تنظیمات |
+| `POST` | `"/updateSelfPassword"` | تغییر رمز عبور کاربر وارد شده (برای تمامی نقش‌ها) |
+| `POST` | `"/restartPanel"` | راه‌اندازی مجدد پردازه وب پنل |
+| `POST` | `"/dbStatus"` | وضعیت سلامت، حجم دیتابیس و لاگ WAL |
+| `POST` | `"/optimizeDatabase"` | بهینه‌سازی دیتابیس (WAL truncate و PRAGMA optimize) |
+| `POST` | `"/vacuumDatabase"` | فشرده‌سازی و آزادسازی فضای دیسک با VACUUM |
+| `POST` | `"/cleanDatabase"` | شناسایی و پاکسازی ردیف‌های یتیم یا خراب |
+
+#### API پیکربندی پیشرفته Xray (`/panel/xray`)
+
+| متد | مسیر | عمل |
+|:---:|------|-----|
+| `POST` | `"/"` | دریافت تنظیمات پیشرفته قالب Xray JSON |
+| `POST` | `"/update"` | اعتبارسنجی و ذخیره تنظیمات پیشرفته |
+| `POST` | `"/rollback"` | بازگردانی به آخرین پیکربندی کارآمد |
+| `GET` | `"/getRollbackStatus"` | دریافت پرچم وضعیت و دلیل بازگردانی |
+| `POST` | `"/testOutbound"` | تست اتصال و پینگ خروجی‌ها |
+| `GET` | `"/getOutboundsTraffic"` | آمار تجمیعی ترافیک خروجی‌ها |
+| `POST` | `"/resetOutboundsTraffic"` | بازنشانی شمارنده ترافیک خروجی‌ها |
 
 </details>
 
@@ -538,12 +661,7 @@ XUI_BIN_FOLDER="bin" XUI_DB_FOLDER="/etc/x-ui" go build main.go
 ## رابط کاربری اشتراک
 
 می‌توانید از این ریپازیتوری برای ایجاد یک رابط کاربری اشتراک برای پنل خود استفاده
-کنید [TX-UI Theming Hub](https://github.com/AghayeCoder/TX-ThemeHub)
-
-## تشکر و قدردانی
-
-- از [@Incognito-Coder](https://github.com/incognito-coder) برای مشارکت او در این پروژه
-- تشکر ویژه از تمام مشارکت‌کنندگان
+کنید [TX-UI Theming Hub](https://github.com/Incognito-Coder/TX-ThemeHub)
 
 ## سپاس‌گزاری
 
@@ -552,6 +670,6 @@ XUI_BIN_FOLDER="bin" XUI_DB_FOLDER="/etc/x-ui" go build main.go
 - [Russia v2ray rules](https://github.com/runetfreedom/russia-v2ray-rules-dat) (مجوز: **GPL-3.0**): _این ریپازیتوری شامل
   قوانین مسیریابی V2Ray است که به طور خودکار بر اساس داده‌های دامنه‌ها و آدرس‌های مسدود شده در روسیه به‌روز می‌شود._
 
-## ستاره‌دهندگان در طول زمان
+## Star History
 
-[![Stargazers over time](https://starchart.cc/AghayeCoder/tx-ui.svg?variant=adaptive)](https://starchart.cc/AghayeCoder/tx-ui)
+[![Star History Chart](https://api.star-history.com/chart?repos=incognito-coder/tx-ui&type=date&legend=bottom-right)](https://www.star-history.com/?repos=incognito-coder%2Ftx-ui&type=date&legend=bottom-right)

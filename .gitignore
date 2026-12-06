@@ -1,0 +1,34 @@
+.idea
+.vscode
+.cache
+.sync*
+*.tar.gz
+*.log
+access.log
+error.log
+tmp
+main
+main.exe
+backup/
+bin/
+build/
+dist/
+release/
+vendor/
+/sub/
+/release.sh
+/x-ui
+
+# Ignore OS specific files
+.DS_Store
+Thumbs.db
+
+# Ignore Go specific files
+*.exe
+*.exe~
+
+# Ignore Docker specific files
+docker-compose.override.yml
+
+# Ignore .env (Environment Variables) file
+.env
