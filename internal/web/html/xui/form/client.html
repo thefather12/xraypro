@@ -1,5 +1,5 @@
-{{define "form/client"}}
-<a-form layout="horizontal" v-if="client" :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
+{{ define "form/client" }}
+<a-form :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }" layout="horizontal" v-if="client">
     <a-form-item label='{{ i18n "pages.inbounds.enable" }}'>
         <a-switch v-model="client.enable"></a-switch>
     </a-form-item>
@@ -10,43 +10,182 @@
                     <span>{{ i18n "pages.inbounds.emailDesc" }}</span>
                 </template>
                 {{ i18n "pages.inbounds.email" }}
-                <a-icon type="sync" @click="client.email = RandomUtil.randomLowerAndNum(9)"></a-icon>
+                <a-icon @click="client.email = RandomUtil.randomLowerAndNum(9)" type="sync"></a-icon>
             </a-tooltip>
         </template>
         <a-input v-model.trim="client.email"></a-input>
     </a-form-item>
-    <a-form-item v-if="inbound.protocol === Protocols.TROJAN || inbound.protocol === Protocols.SHADOWSOCKS">
+    <!-- Trojan -->
+    <a-form-item v-if="inbound.protocol === Protocols.TROJAN">
         <template slot="label">
             <a-tooltip>
                 <template slot="title">
                     <span>{{ i18n "reset" }}</span>
                 </template>
                 {{ i18n "password" }}
-                <a-icon v-if="inbound.protocol === Protocols.SHADOWSOCKS"
-                        @click="client.password = RandomUtil.randomShadowsocksPassword()" type="sync"></a-icon>
-                <a-icon v-if="inbound.protocol === Protocols.TROJAN" @click="client.password = RandomUtil.randomSeq(10)"
-                        type="sync"></a-icon>
+                <a-icon @click="client.password = (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomTrojanPassword === 'function' ? RandomUtil.randomTrojanPassword() : (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomSeq === 'function' ? RandomUtil.randomSeq(10) : Math.random().toString(36).substring(2, 12)))" type="sync"></a-icon>
             </a-tooltip>
         </template>
         <a-input v-model.trim="client.password"></a-input>
     </a-form-item>
-    <a-form-item v-if="inbound.protocol === Protocols.VMESS || inbound.protocol === Protocols.VLESS">
+
+    <!-- Shadowsocks -->
+    <a-form-item v-if="inbound.protocol === Protocols.SHADOWSOCKS">
         <template slot="label">
             <a-tooltip>
                 <template slot="title">
                     <span>{{ i18n "reset" }}</span>
                 </template>
-                ID
-                <a-icon @click="client.id = RandomUtil.randomUUID()" type="sync"></a-icon>
+                {{ i18n "password" }}
+                <a-icon @click="client.password = (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomShadowsocksPassword === 'function' ? RandomUtil.randomShadowsocksPassword(inbound.settings ? inbound.settings.method : (client.method || '')) : (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomSeq === 'function' ? RandomUtil.randomSeq(16) : Math.random().toString(36).substring(2, 18)))"
+                        type="sync"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input v-model.trim="client.password" :placeholder="(inbound.isSS2022 || (inbound.settings && inbound.settings.method && inbound.settings.method.startsWith('2022'))) ? (inbound.settings && inbound.settings.method && inbound.settings.method.includes('128') ? '16-byte base64 key' : '32-byte base64 key') : 'Password'"></a-input>
+    </a-form-item>
+
+    <!-- MASQUE -->
+    <a-form-item v-if="inbound.protocol === Protocols.MASQUE">
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "reset" }}</span>
+                </template>
+                {{ i18n "password" }}
+                <a-icon @click="client.password = (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomMasquePassword === 'function' ? RandomUtil.randomMasquePassword() : (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomSeq === 'function' ? RandomUtil.randomSeq(16) : Math.random().toString(36).substring(2, 18)))" type="sync"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input v-model.trim="client.password"></a-input>
+    </a-form-item>
+    <a-form-item v-if="inbound.protocol === Protocols.HYSTERIA">
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "reset" }}</span>
+                </template>
+                Auth Password
+                <a-icon @click="client.auth = RandomUtil.randomSeq(10)"
+                        type="sync"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input v-model.trim="client.auth"></a-input>
+    </a-form-item>
+    <a-form-item
+            v-if="inbound.protocol === Protocols.VMESS || inbound.protocol === Protocols.VLESS">
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "reset" }}</span>
+                </template>
+                ID <a-icon @click="client.id = RandomUtil.randomUUID()"
+                           type="sync"></a-icon>
             </a-tooltip>
         </template>
         <a-input v-model.trim="client.id"></a-input>
     </a-form-item>
-    <a-form-item v-if="inbound.protocol === Protocols.VMESS" label='{{ i18n "security" }}'>
-        <a-select v-model="client.security" :dropdown-class-name="themeSwitcher.currentTheme">
-            <a-select-option v-for="key in USERS_SECURITY" :value="key">[[ key ]]</a-select-option>
+    <a-form-item label='{{ i18n "security" }}' v-if="inbound.protocol === Protocols.VMESS">
+        <a-select :dropdown-class-name="themeSwitcher.currentTheme" v-model="client.security">
+            <a-select-option :value="key" v-for="key in USERS_SECURITY">[[ key ]]</a-select-option>
         </a-select>
     </a-form-item>
+    <template v-if="inbound.protocol === Protocols.WIREGUARD">
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "reset" }}</span>
+                    </template>
+                    {{ i18n "pages.xray.wireguard.secretKey" }}
+                    <a-icon @click="[client.publicKey, client.privateKey] = Object.values(Wireguard.generateKeypair())"
+                            type="sync"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="client.privateKey"></a-input>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.wireguard.publicKey" }}'>
+            <a-input v-model.trim="client.publicKey"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "reset" }}</span>
+                    </template>
+                    {{ i18n "pages.xray.wireguard.psk" }}
+                    <a-icon @click="client.psk = Wireguard.keyToBase64(Wireguard.generatePresharedKey()); client.preSharedKey = client.psk"
+                            type="sync"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="client.psk" @change="client.preSharedKey = client.psk"></a-input>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.wireguard.allowedIPs" }}'>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" :token-separators="[',']"
+                      mode="tags" placeholder="10.0.0.2/32"
+                      v-model="client.allowedIPs"></a-select>
+        </a-form-item>
+    </template>
+    <template v-if="inbound.protocol === Protocols.MTPROTO">
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "reset" }}</span>
+                    </template>
+                    Secret
+                    <a-icon @click="client.secret = (typeof RandomUtil !== 'undefined' && typeof RandomUtil.randomMtprotoSecret === 'function') ? RandomUtil.randomMtprotoSecret() : 'ee' + Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2,'0')).join('') + '676f6f676c652e636f6d'" type="sync"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="client.secret" placeholder="ee..."></a-input>
+        </a-form-item>
+        <a-form-item label="Ad Tag">
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>Telegram 16-byte hex channel/ad tag (optional)</span>
+                    </template>
+                    Ad Tag
+                    <a-icon @click="client.adTag = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2,'0')).join('')" type="sync"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="client.adTag" placeholder="16-byte hex (optional)"></a-input>
+        </a-form-item>
+    </template>
+    <template v-if="inbound.protocol === Protocols.AMNEZIAWG">
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "reset" }}</span>
+                    </template>
+                    {{ i18n "pages.xray.wireguard.secretKey" }}
+                    <a-icon @click="[client.publicKey, client.privateKey] = Object.values(Wireguard.generateKeypair())"
+                            type="sync"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="client.privateKey"></a-input>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.wireguard.publicKey" }}'>
+            <a-input v-model.trim="client.publicKey"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "reset" }}</span>
+                    </template>
+                    {{ i18n "pages.xray.wireguard.psk" }}
+                    <a-icon @click="client.preSharedKey = Wireguard.keyToBase64(Wireguard.generatePresharedKey()); client.psk = client.preSharedKey"
+                            type="sync"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="client.preSharedKey" @change="client.psk = client.preSharedKey"></a-input>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.wireguard.allowedIPs" }}'>
+            <a-select :dropdown-class-name="themeSwitcher.currentTheme" :token-separators="[',']"
+                      mode="tags" placeholder="10.8.1.2/32"
+                      v-model="client.allowedIPs"></a-select>
+        </a-form-item>
+    </template>
     <a-form-item v-if="client.email && app.subSettings?.enable">
         <template slot="label">
             <a-tooltip>
@@ -69,22 +208,22 @@
                 <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-input-number style="width: 50%" v-model.number="client.tgId" min="0"></a-input-number>
+        <a-input-number min="0" style="width: 50%" v-model.number="client.tgId"></a-input-number>
     </a-form-item>
-    <a-form-item v-if="client.email" label='{{ i18n "comment" }}'>
+    <a-form-item label='{{ i18n "comment" }}' v-if="client.email">
         <a-input v-model.trim="client.comment"></a-input>
     </a-form-item>
     <a-form-item v-if="app.ipLimitEnable">
         <template slot="label">
             <a-tooltip>
                 <template slot="title">
-                    <span>{{ i18n "pages.inbounds.IPLimitDesc"}}</span>
+                    <span>{{ i18n "pages.inbounds.IPLimitDesc" }}</span>
                 </template>
-                <span>{{ i18n "pages.inbounds.IPLimit"}} </span>
+                <span>{{ i18n "pages.inbounds.IPLimit" }} </span>
                 <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-input-number v-model.number="client.limitIp" min="0"></a-input-number>
+        <a-input-number min="0" v-model.number="client.limitIp"></a-input-number>
     </a-form-item>
     <a-form-item v-if="app.ipLimitEnable && client.limitIp > 0 && client.email && isEdit">
         <template slot="label">
@@ -101,20 +240,32 @@
                 <span>{{ i18n "pages.inbounds.IPLimitlogclear" }}</span>
             </template>
             <span style="color: #FF4D4F">
-                <a-icon type="delete" @click="clearDBClientIps(client.email)"></a-icon>
+                <a-icon @click="clearDBClientIps(client.email)" type="delete"></a-icon>
             </span>
         </a-tooltip>
         <a-form layout="block">
-            <a-textarea id="clientIPs" readonly @click="getDBClientIps(client.email)" placeholder="Click To Get IPs"
-                        :auto-size="{ minRows: 5, maxRows: 10 }">
+            <a-textarea :auto-size="{ minRows: 5, maxRows: 10 }" @click="getDBClientIps(client.email)" id="clientIPs" placeholder="Click To Get IPs"
+                        readonly>
             </a-textarea>
         </a-form>
     </a-form-item>
-    <a-form-item v-if="inbound.canEnableTlsFlow()" label='Flow'>
-        <a-select v-model="client.flow" :dropdown-class-name="themeSwitcher.currentTheme">
-            <a-select-option value="" selected>{{ i18n "none" }}</a-select-option>
-            <a-select-option v-for="key in TLS_FLOW_CONTROL" :value="key">[[ key ]]</a-select-option>
+    <a-form-item label='Flow' v-if="inbound.canEnableTlsFlow()">
+        <a-select :dropdown-class-name="themeSwitcher.currentTheme" v-model="client.flow">
+            <a-select-option selected value="">{{ i18n "none" }}</a-select-option>
+            <a-select-option :value="key" v-for="key in TLS_FLOW_CONTROL">[[ key ]]</a-select-option>
         </a-select>
+    </a-form-item>
+    <a-form-item v-if="inbound.protocol === Protocols.VLESS">
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.outbound.reverseTagDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.outbound.reverseTag" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input v-model.trim="client.reverseTag" :placeholder='`{{ i18n "pages.xray.outbound.reverseTagPlaceholder" }}`'></a-input>
     </a-form-item>
     <a-form-item>
         <template slot="label">
@@ -126,26 +277,50 @@
                 <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-input-number v-model.number="client._totalGB" :min="0"></a-input-number>
+        <a-input-number :min="0" :step="1" :precision="2"
+            v-model.number="client._totalGB"></a-input-number>
     </a-form-item>
-    <a-form-item v-if="isEdit && clientStats" label='{{ i18n "usage" }}'>
-        <a-tag :color="clientUsageColor(clientStats, app.trafficDiff)">
-            [[ sizeFormat(clientStats.up) ]] /
-            [[ sizeFormat(clientStats.down) ]]
-            ([[ sizeFormat(clientStats.up + clientStats.down) ]])
-        </a-tag>
-        <a-tooltip>
-            <template slot="title">{{ i18n "pages.inbounds.resetTraffic" }}</template>
-            <a-icon type="retweet"
-                    @click="resetClientTraffic(client.email,clientStats.inboundId,$event.target)"
-                    v-if="client.email.length > 0"></a-icon>
-        </a-tooltip>
+    <a-form-item label='{{ i18n "usage" }}' v-if="isEdit && clientStats">
+        <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <a-tag :color="clientUsageColor(clientStats, app.trafficDiff)">
+                [[ sizeFormat(clientStats.up) ]] /
+                [[ sizeFormat(clientStats.down) ]]
+                ([[ sizeFormat(clientStats.up + clientStats.down) ]])
+            </a-tag>
+            <a-button type="default" size="small" icon="edit"
+                      @click="toggleEditTraffic()"
+                      v-if="client.email && client.email.length > 0">
+                [[ isEditingTraffic ? '{{ i18n "cancel" }}' : '{{ i18n "edit" }}' ]]
+            </a-button>
+            <a-button type="danger" ghost size="small" icon="reload"
+                      @click="resetClientTraffic(client.email, (clientStats && clientStats.inboundId) || (clientModal && clientModal.dbInbound && clientModal.dbInbound.id), $event.currentTarget)"
+                      v-if="client.email && client.email.length > 0">
+                {{ i18n "pages.inbounds.resetTraffic" }}
+            </a-button>
+        </div>
+        <div v-if="isEditingTraffic" style="margin-top: 10px; padding: 10px; background: rgba(0,0,0,0.03); border-radius: 6px; border: 1px dashed #d9d9d9;">
+            <a-row :gutter="8" type="flex" align="middle">
+                <a-col :span="10">
+                    <span style="font-size: 12px; display: block; margin-bottom: 2px;">{{ i18n "pages.inbounds.up" }} (GB)</span>
+                    <a-input-number :min="0" :step="0.01" :precision="2" v-model.number="trafficEditUpGB" style="width: 100%;"></a-input-number>
+                </a-col>
+                <a-col :span="10">
+                    <span style="font-size: 12px; display: block; margin-bottom: 2px;">{{ i18n "pages.inbounds.down" }} (GB)</span>
+                    <a-input-number :min="0" :step="0.01" :precision="2" v-model.number="trafficEditDownGB" style="width: 100%;"></a-input-number>
+                </a-col>
+                <a-col :span="4" style="text-align: right; padding-top: 18px;">
+                    <a-button type="primary" size="small" :loading="trafficEditLoading" @click="saveClientTraffic(client.email)">
+                        {{ i18n "sure" }}
+                    </a-button>
+                </a-col>
+            </a-row>
+        </div>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.client.delayedStart" }}'>
-        <a-switch v-model="delayedStart" @click="client._expiryTime=0"></a-switch>
+        <a-switch @click="client._expiryTime=0" v-model="delayedStart"></a-switch>
     </a-form-item>
-    <a-form-item v-if="delayedStart" label='{{ i18n "pages.client.expireDays" }}'>
-        <a-input-number v-model.number="delayedExpireDays" :min="0"></a-input-number>
+    <a-form-item label='{{ i18n "pages.client.expireDays" }}' v-if="delayedStart">
+        <a-input-number :min="0" v-model.number="delayedExpireDays"></a-input-number>
     </a-form-item>
     <a-form-item v-else>
         <template slot="label">
@@ -155,10 +330,10 @@
                 <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-date-picker v-if="datepicker == 'gregorian'" :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss"
-                       :dropdown-class-name="themeSwitcher.currentTheme" v-model="client._expiryTime"></a-date-picker>
-        <persian-datepicker v-else placeholder='{{ i18n "pages.settings.datepickerPlaceholder" }}'
-                            value="client._expiryTime" v-model="client._expiryTime"></persian-datepicker>
+        <a-date-picker :dropdown-class-name="themeSwitcher.currentTheme" :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss"
+            v-if="datepicker == 'gregorian'" v-model="client._expiryTime"></a-date-picker>
+        <persian-datepicker placeholder='{{ i18n "pages.settings.datepickerPlaceholder" }}' v-else
+            v-model="client._expiryTime" value="client._expiryTime"></persian-datepicker>
         <a-tag color="red" v-if="isEdit && isExpiry">Expired</a-tag>
     </a-form-item>
     <a-form-item v-if="client.expiryTime != 0">
@@ -169,7 +344,7 @@
                 <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-input-number v-model.number="client.reset" :min="0"></a-input-number>
+        <a-input-number :min="0" v-model.number="client.reset"></a-input-number>
     </a-form-item>
 </a-form>
 {{end}}

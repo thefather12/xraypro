@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-{{template "head" .}}
+{{ template "head" . }}
 <style>
     html * {
         -webkit-font-smoothing: antialiased;
@@ -9,18 +9,29 @@
 
     h1 {
         text-align: center;
-        /*    margin: 20px 0 50px 0;*/
         height: 110px;
     }
 
-    .ant-btn,
-    .ant-input {
+    #login .ant-btn,
+    #login .ant-input {
         height: 50px;
-        border-radius: 30px;
+        border-radius: 12px;
     }
 
-    .ant-input-group-addon {
-        border-radius: 0 30px 30px 0;
+    #login .ant-input-group .ant-input {
+        border-radius: 12px 0 0 12px;
+        border-start-start-radius: 12px;
+        border-end-start-radius: 12px;
+        border-start-end-radius: 0;
+        border-end-end-radius: 0;
+    }
+
+    #login .ant-input-group-addon {
+        border-radius: 0 12px 12px 0;
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+        border-start-end-radius: 12px;
+        border-end-end-radius: 12px;
         width: 50px;
         font-size: 18px;
     }
@@ -54,9 +65,9 @@
     }
 
     #login {
-        animation: charge 0.5s both;
+        animation: charge 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
         background-color: #fff;
-        border-radius: 2rem;
+        border-radius: 15px;
         padding: 3rem;
         transition: all 0.3s;
         user-select: none;
@@ -70,22 +81,22 @@
 
     @keyframes charge {
         from {
-            transform: translateY(5rem);
+            transform: translateY(32px) scale(0.97);
             opacity: 0;
         }
         to {
-            transform: translateY(0);
+            transform: translateY(0) scale(1);
             opacity: 1;
         }
     }
 
     .under {
-        background-color: #c7ebe2;
+        background-color: transparent;
         z-index: 0;
     }
 
     .dark .under {
-        background-color: var(--dark-color-login-wave);
+        background-color: transparent;
     }
 
     .dark #login {
@@ -102,188 +113,109 @@
 
     .ant-btn-primary-login {
         width: 100%;
+        height: 50px;
+        border: 0;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 500;
+        background: var(--ui-primary);
+        color: #ffffff;
+        box-shadow: none !important;
+        transition: all 0.2s ease;
     }
 
     .ant-btn-primary-login:focus,
     .ant-btn-primary-login:hover {
-        color: #fff;
-        background-color: #006655;
-        border-color: #006655;
-        background-image: linear-gradient(
-                270deg,
-                rgba(123, 199, 77, 0) 30%,
-                #009980,
-                rgba(123, 199, 77, 0) 100%
-        );
-        background-repeat: no-repeat;
-        animation: ma-bg-move ease-in-out 5s infinite;
-        background-position-x: -500px;
-        width: 95%;
-        animation-delay: -0.5s;
-        box-shadow: 0 2px 0 rgba(0, 0, 0, 0.045);
+        width: 100%;
+        background: var(--ui-primary-hover);
+        color: #ffffff;
+        border: 0;
+        box-shadow: none !important;
     }
 
     .ant-btn-primary-login.active,
     .ant-btn-primary-login:active {
-        color: #fff;
-        background-color: #006655;
-        border-color: #006655;
-    }
-
-    @keyframes ma-bg-move {
-        0% {
-            background-position: -500px 0;
-        }
-        50% {
-            background-position: 1000px 0;
-        }
-        100% {
-            background-position: 1000px 0;
-        }
-    }
-
-    .wave-btn-bg {
-        position: relative;
-        border-radius: 25px;
         width: 100%;
-        transition: all 0.3s cubic-bezier(.645, .045, .355, 1);
-    }
-
-    .dark .wave-btn-bg {
-        color: #fff;
-        position: relative;
-        background-color: #0a7557;
-        border: 2px double transparent;
-        background-origin: border-box;
-        background-clip: padding-box, border-box;
-        background-size: 300%;
-        width: 100%;
-        z-index: 1;
-    }
-
-    .dark .wave-btn-bg:hover {
-        animation: wave-btn-tara 4s ease infinite;
-    }
-
-    .dark .wave-btn-bg-cl {
-        background-image: linear-gradient(rgba(13, 14, 33, 0), rgba(13, 14, 33, 0)),
-        radial-gradient(circle at left top, #006655, #009980, #006655) !important;
-        border-radius: 3em;
-    }
-
-    .dark .wave-btn-bg-cl:hover {
-        width: 95%;
-    }
-
-    .dark .wave-btn-bg-cl:before {
-        position: absolute;
-        content: "";
-        top: -5px;
-        left: -5px;
-        bottom: -5px;
-        right: -5px;
-        z-index: -1;
-        background: inherit;
-        background-size: inherit;
-        border-radius: 4em;
-        opacity: 0;
-        transition: 0.5s;
-    }
-
-    .dark .wave-btn-bg-cl:hover::before {
-        opacity: 1;
-        filter: blur(20px);
-        animation: wave-btn-tara 8s linear infinite;
-    }
-
-    @keyframes wave-btn-tara {
-        to {
-            background-position: 300%;
-        }
+        background: var(--ui-primary);
+        color: #ffffff;
+        border: 0;
+        box-shadow: none !important;
     }
 
     .dark .ant-btn-primary-login {
-        font-size: 14px;
-        color: #fff;
-        text-align: center;
-        background-image: linear-gradient(
-                rgba(13, 14, 33, 0.45),
-                rgba(13, 14, 33, 0.35)
-        );
-        border-radius: 2rem;
-        border: none;
-        outline: none;
-        background-color: transparent;
-        height: 46px;
-        position: relative;
-        white-space: nowrap;
-        cursor: pointer;
-        touch-action: manipulation;
-        padding: 0 15px;
-        width: 100%;
-        animation: none;
-        background-position-x: 0;
-        box-shadow: none;
+        background: var(--ui-primary);
+        color: #ffffff;
+        box-shadow: none !important;
     }
 
-    .waves-header {
-        position: fixed;
-        width: 100%;
-        text-align: center;
-        background-color: #dbf5ed;
+    .dark .ant-btn-primary-login:focus,
+    .dark .ant-btn-primary-login:hover {
+        background: var(--ui-primary-hover);
+        color: #ffffff;
+        box-shadow: none !important;
+    }
+
+    html body .waves-header,
+    html body .dark .waves-header {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        width: 100% !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        background-color: var(--ui-login-wave-header, rgba(37, 99, 235, 0.08)) !important;
         color: white;
         z-index: -1;
+        overflow: hidden;
     }
 
-    .dark .waves-header {
-        background-color: var(--dark-color-login-background);
-    }
-
-    .waves-inner-header {
-        height: 50vh;
-        width: 100%;
-        margin: 0;
-        padding: 0;
-    }
-
-    .waves {
-        position: relative;
-        width: 100%;
-        height: 15vh;
-        margin-bottom: -8px; /*Fix for safari gap*/
-        min-height: 100px;
-        max-height: 150px;
+    html body .waves {
+        display: block !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        min-height: 100vh !important;
     }
 
     .parallax > use {
         animation: move-forever 25s cubic-bezier(0.55, 0.5, 0.45, 0.5) infinite;
     }
 
-    .dark .parallax > use {
-        fill: var(--dark-color-login-wave);
+    .parallax > use.wave-layer-1 {
+        fill: var(--ui-login-wave-1, rgba(37, 99, 235, 0.07));
     }
 
-    .parallax > use:nth-child(1) {
-        animation-delay: -2s;
-        animation-duration: 4s;
-        opacity: 0.2;
+    .parallax > use.wave-layer-2 {
+        fill: var(--ui-login-wave-2, rgba(37, 99, 235, 0.11));
     }
 
-    .parallax > use:nth-child(2) {
-        animation-delay: -3s;
-        animation-duration: 7s;
-        opacity: 0.4;
+    .parallax > use.wave-layer-3 {
+        fill: var(--ui-login-wave-3, rgba(37, 99, 235, 0.15));
     }
 
-    .parallax > use:nth-child(3) {
-        animation-delay: -4s;
-        animation-duration: 10s;
-        opacity: 0.6;
+    .parallax > use.wave-layer-4 {
+        fill: var(--ui-login-wave-4, rgba(37, 99, 235, 0.22));
     }
 
-    .parallax > use:nth-child(4) {
-        animation-delay: -5s;
-        animation-duration: 13s;
+    .dark .parallax > use.wave-layer-1 {
+        fill: var(--ui-login-wave-1, rgba(79, 140, 255, 0.05));
+    }
+
+    .dark .parallax > use.wave-layer-2 {
+        fill: var(--ui-login-wave-2, rgba(79, 140, 255, 0.09));
+    }
+
+    .dark .parallax > use.wave-layer-3 {
+        fill: var(--ui-login-wave-3, rgba(79, 140, 255, 0.13));
+    }
+
+    .dark .parallax > use.wave-layer-4 {
+        fill: var(--ui-login-wave-4, rgba(79, 140, 255, 0.18));
     }
 
     @keyframes move-forever {
@@ -296,9 +228,10 @@
     }
 
     @media (max-width: 768px) {
-        .waves {
-            height: 40px;
-            min-height: 40px;
+        html body .waves {
+            height: 100vh !important;
+            height: 100dvh !important;
+            min-height: 100vh !important;
         }
     }
 
@@ -442,29 +375,30 @@
     }
 </style>
 <body>
-<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
-    <transition name="list" appear>
+<a-layout :class="themeSwitcher.currentTheme" id="app" v-cloak>
+    <transition appear name="list">
         <a-layout-content class="under" style="min-height: 0;">
             <div class="waves-header">
                 <div class="waves-inner-header"></div>
-                <svg class="waves" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-                     viewBox="0 24 150 28" preserveAspectRatio="none" shape-rendering="auto">
+                <svg class="waves" preserveAspectRatio="none" shape-rendering="auto"
+                     viewBox="0 24 150 28" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
                     <defs>
-                        <path id="gentle-wave"
-                              d="M-160 44c30 0 58-18 88-18s 58 18 88 18 58-18 88-18 58 18 88 18 v44h-352z"/>
+                        <path d="M-160 44c30 0 58-18 88-18s 58 18 88 18 58-18 88-18 58 18 88 18 v44h-352z"
+                              id="gentle-wave"/>
                     </defs>
                     <g class="parallax">
-                        <use xlink:href="#gentle-wave" x="48" y="0" fill="rgba(0, 135, 113, 0.08)"/>
-                        <use xlink:href="#gentle-wave" x="48" y="3" fill="rgba(0, 135, 113, 0.08)"/>
-                        <use xlink:href="#gentle-wave" x="48" y="5" fill="rgba(0, 135, 113, 0.08)"/>
-                        <use xlink:href="#gentle-wave" x="48" y="7" fill="#c7ebe2"/>
+                        <use class="wave-layer-1" x="48" xlink:href="#gentle-wave" y="0"/>
+                        <use class="wave-layer-2" x="48" xlink:href="#gentle-wave" y="3"/>
+                        <use class="wave-layer-3" x="48" xlink:href="#gentle-wave" y="5"/>
+                        <use class="wave-layer-4" x="48" xlink:href="#gentle-wave" y="7"/>
                     </g>
                 </svg>
+                <div class="waves-bottom-fill"></div>
             </div>
-            <a-row type="flex" justify="center" align="middle"
-                   style="height: 100%; overflow: auto; overflow-x: hidden;">
-                <a-col :xs="22" :sm="20" :md="14" :lg="10" :xl="8" :xxl="6" id="login" style="margin: 3rem 0;">
-                    <a-row type="flex" justify="center">
+            <a-row align="middle" justify="center" style="height: 100%; overflow: auto; overflow-x: hidden;"
+                   type="flex">
+                <a-col :lg="10" :md="14" :sm="20" :xl="8" :xs="22" :xxl="6" id="login" style="margin: 3rem 0;">
+                    <a-row justify="center" type="flex">
                         <a-col style="width: 100%;">
                             <h1 class="title headline zoom">
                   <span class="words-wrapper">
@@ -474,51 +408,48 @@
                             </h1>
                         </a-col>
                     </a-row>
-                    <a-row type="flex" justify="center">
+                    <a-row justify="center" type="flex">
                         <a-col span="24">
                             <a-form>
                                 <a-form-item>
-                                    <a-input autocomplete="username" name="username" v-model.trim="user.username"
-                                             placeholder='{{ i18n "username" }}'
-                                             @keydown.enter.native="login" autofocus>
-                                        <a-icon slot="prefix" type="user" style="font-size: 16px;"></a-icon>
+                                    <a-input @keydown.enter.native="login" autocomplete="username" autofocus
+                                             name="username"
+                                             placeholder='{{ i18n "username" }}' v-model.trim="user.username">
+                                        <a-icon slot="prefix" style="font-size: 16px;" type="user"></a-icon>
                                     </a-input>
                                 </a-form-item>
                                 <a-form-item>
-                                    <password-input autocomplete="password" name="password" icon="lock"
-                                                    v-model.trim="user.password"
-                                                    placeholder='{{ i18n "password" }}'
-                                                    @keydown.enter.native="login">
+                                    <password-input @keydown.enter.native="login" autocomplete="current-password" icon="lock"
+                                        name="password"
+                                        placeholder='{{ i18n "password" }}'
+                                        v-model.trim="user.password">
                                     </password-input>
                                 </a-form-item>
                                 <a-form-item v-if="secretEnable">
-                                    <password-input autocomplete="secret" name="secret" icon="key"
-                                                    v-model.trim="user.loginSecret"
-                                                    placeholder='{{ i18n "secretToken" }}'
-                                                    @keydown.enter.native="login">
+                                    <password-input @keydown.enter.native="login" autocomplete="one-time-code" icon="key"
+                                        name="secret"
+                                        placeholder='{{ i18n "secretToken" }}'
+                                        v-model.trim="user.loginSecret">
                                     </password-input>
                                 </a-form-item>
                                 <a-form-item>
-                                    <a-row justify="center" class="centered">
-                                        <div style="height: 50px;" class="wave-btn-bg wave-btn-bg-cl"
-                                             :style="loading ? { width: '52px' } : { display: 'inline-block' }">
-                                            <a-button class="ant-btn-primary-login" type="primary"
-                                                      :loading="loading" @click="login"
-                                                      :icon="loading ? 'poweroff' : undefined">
-                                                [[ loading ? '' : '{{ i18n "login" }}' ]]
-                                            </a-button>
-                                        </div>
+                                    <a-row class="centered" justify="center">
+                                        <a-button :icon="loading ? 'poweroff' : undefined" :loading="loading"
+                                                  @click="login" class="ant-btn-primary-login"
+                                                  type="primary">
+                                            [[ loading ? '' : '{{ i18n "login" }}' ]]
+                                        </a-button>
                                     </a-row>
                                 </a-form-item>
                                 <a-form-item>
-                                    <a-row justify="center" class="centered">
+                                    <a-row class="centered" justify="center">
                                         <a-col :span="24">
-                                            <a-select ref="selectLang" v-model="lang"
-                                                      @change="setLang(lang)" style="width: 200px;"
-                                                      :dropdown-class-name="themeSwitcher.currentTheme">
+                                            <a-select :dropdown-class-name="themeSwitcher.currentTheme" @change="setLang(lang)"
+                                                      ref="selectLang" style="width: 200px;"
+                                                      v-model="lang">
                                                 <a-select-option :value="l.value" label="English"
-                                                                 v-for="l in supportLangs">
-                                                    <span role="img" aria-label="l.name" v-text="l.icon"></span>
+                                                    v-for="l in supportLangs">
+                                                    <span :aria-label="l.name" role="img" v-text="l.icon"></span>
                                                     &nbsp;&nbsp;<span v-text="l.name"></span>
                                                 </a-select-option>
                                             </a-select>
@@ -526,7 +457,7 @@
                                     </a-row>
                                 </a-form-item>
                                 <a-form-item>
-                                    <a-row justify="center" class="centered">
+                                    <a-row class="centered" justify="center">
                                         <theme-switch-login></theme-switch-login>
                                     </a-row>
                                 </a-form-item>
@@ -538,14 +469,15 @@
         </a-layout-content>
     </transition>
 </a-layout>
-{{template "js" .}}
-{{template "component/themeSwitcher" .}}
-{{template "component/password" .}}
+{{ template "js" . }}
+{{ template "component/themeSwitcher" . }}
+{{ template "component/password" . }}
 <script>
     class User {
         constructor() {
             this.username = "";
             this.password = "";
+            this.loginSecret = "";
         }
     }
 
@@ -573,13 +505,12 @@
                 }
             },
             async getSecretStatus() {
-                this.loading = true;
                 const msg = await HttpUtil.post('/getSecretStatus');
-                this.loading = false;
-                if (msg.success) {
-                    this.secretEnable = msg.obj;
-                    return msg.obj;
+                if (msg && msg.success) {
+                    this.secretEnable = !!msg.obj;
+                    return this.secretEnable;
                 }
+                return false;
             },
         },
     });

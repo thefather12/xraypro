@@ -1,26 +1,26 @@
-{{define "qrcodeModal"}}
-<a-modal id="qrcode-modal" v-model="qrModal.visible" :title="qrModal.title"
-         :dialog-style="isMobileQr ? { top: '18px' } : {}"
-         :closable="true"
-         :class="themeSwitcher.currentTheme"
-         :footer="null" width="fit-content">
+{{ define "qrcodeModal" }}
+<a-modal :class="themeSwitcher.currentTheme" :closable="true" :dialog-style="isMobileQr ? { top: '18px' } : {}"
+         :footer="null"
+         :title="qrModal.title"
+         id="qrcode-modal"
+         v-model="qrModal.visible" width="fit-content" wrap-class-name="panel-modal panel-modal-auto">
     <tr-qr-modal class="qr-modal">
         <template v-if="app.subSettings?.enable && qrModal.subId">
             <tr-qr-box class="qr-box">
-                <a-tag color="purple" class="qr-tag"><span>{{ i18n "pages.settings.subSettings"}}</span></a-tag>
+                <a-tag class="qr-tag" color="purple"><span>{{ i18n "pages.settings.subSettings" }}</span></a-tag>
                 <tr-qr-bg class="qr-bg-sub">
                     <tr-qr-bg-inner class="qr-bg-sub-inner">
-                        <canvas @click="copyToClipboard('qrCode-sub',genSubLink(qrModal.client.subId))" id="qrCode-sub"
-                                class="qr-cv"></canvas>
+                        <canvas @click="copyToClipboard('qrCode-sub',genSubLink(qrModal.client.subId))" class="qr-cv"
+                                id="qrCode-sub"></canvas>
                     </tr-qr-bg-inner>
                 </tr-qr-bg>
             </tr-qr-box>
             <tr-qr-box class="qr-box">
-                <a-tag color="purple" class="qr-tag"><span>{{ i18n "pages.settings.subSettings"}} Json</span></a-tag>
+                <a-tag class="qr-tag" color="purple"><span>{{ i18n "pages.settings.subSettings" }} Json</span></a-tag>
                 <tr-qr-bg class="qr-bg-sub">
                     <tr-qr-bg-inner class="qr-bg-sub-inner">
                         <canvas @click="copyToClipboard('qrCode-subJson',genSubJsonLink(qrModal.client.subId))"
-                                id="qrCode-subJson" class="qr-cv"></canvas>
+                                class="qr-cv" id="qrCode-subJson"></canvas>
                     </tr-qr-bg-inner>
                 </tr-qr-bg>
             </tr-qr-box>
@@ -30,18 +30,18 @@
                 <div :style="{ display: 'flex', alignItems: 'center', marginBottom: '8px' }">
                     <span>{{ i18n "useIPv4ForHost" }}: </span>
                     <button
-                            type="button"
-                            role="switch"
                             :aria-checked="row.useIPv4"
                             :class="['ant-switch', 'ant-switch-small', { 'ant-switch-checked': row.useIPv4 }]"
+                            :style="{ marginLeft: '8px' }"
                             @click="toggleIPv4(index)"
-                            :style="{ marginLeft: '8px' }">
+                            role="switch"
+                            type="button">
                         <span class="ant-switch-inner"></span>
                     </button>
                 </div>
-                <a-tag color="green" class="qr-tag"><span>[[ row.remark ]]</span></a-tag>
+                <a-tag class="qr-tag" color="green"><span>[[ row.remark ]]</span></a-tag>
                 <tr-qr-bg class="qr-bg">
-                    <canvas @click="copyToClipboard('qrCode-'+index, row.link)" :id="'qrCode-'+index"
+                    <canvas :id="'qrCode-'+index" @click="copyToClipboard('qrCode-'+index, row.link)"
                             class="qr-cv"></canvas>
                 </tr-qr-bg>
             </tr-qr-box>
@@ -50,13 +50,6 @@
 </a-modal>
 
 <style>
-    .ant-table:not(.ant-table-expanded-row .ant-table) {
-        outline: 1px solid #f0f0f0;
-        outline-offset: -1px;
-        border-radius: 1rem;
-        overflow-x: hidden;
-    }
-
     /* QR code transition effects */
     .qr-cv {
         transition: all 0.3s ease-in-out;
@@ -115,13 +108,27 @@
             this.qrcodes = [];
             // Reset the status fetched flag when showing the modal
             if (qrModalApp) qrModalApp.statusFetched = false;
-            if (this.inbound.protocol == Protocols.WIREGUARD) {
-                this.inbound.genInboundLinks(dbInbound.remark).split('\r\n').forEach((l, index) => {
+            if (client) {
+                this.inbound.genAllLinks(this.dbInbound.remark, app.remarkModel, client).forEach(l => {
+                    const linkVal = ([Protocols.WIREGUARD, Protocols.AMNEZIAWG, Protocols.MTPROTO].includes(this.inbound.protocol) && l.url) ? l.url : l.link;
                     this.qrcodes.push({
-                        remark: "Peer " + (index + 1),
-                        link: l,
+                        remark: l.remark,
+                        link: linkVal,
                         useIPv4: false,
-                        originalLink: l
+                        originalLink: linkVal
+                    });
+                });
+            } else if ([Protocols.WIREGUARD, Protocols.AMNEZIAWG, Protocols.MTPROTO].includes(this.inbound.protocol)) {
+                const clients = (this.inbound.clients && this.inbound.clients.length > 0) ? this.inbound.clients : (this.inbound.settings?.peers || []);
+                clients.forEach((c, index) => {
+                    this.inbound.genAllLinks(this.dbInbound.remark, app.remarkModel, c).forEach(l => {
+                        const linkVal = l.url || l.link;
+                        this.qrcodes.push({
+                            remark: l.remark || ("Client " + (index + 1)),
+                            link: linkVal,
+                            useIPv4: false,
+                            originalLink: linkVal
+                        });
                     });
                 });
             } else {
@@ -176,14 +183,36 @@
                     const ipv4 = this.serverStatus.publicIP.ipv4;
 
                     if (qrModal.inbound.protocol == Protocols.WIREGUARD) {
-                        // Special handling for WireGuard config
-                        const endpointRegex = /Endpoint = ([^:]+):(\d+)/;
-                        const match = originalLink.match(endpointRegex);
-                        if (match) {
-                            row.link = originalLink.replace(
-                                `Endpoint = ${match[1]}:${match[2]}`,
-                                `Endpoint = ${ipv4}:${match[2]}`
-                            );
+                        if (originalLink.startsWith('wireguard://')) {
+                            try {
+                                const url = new URL(originalLink);
+                                url.hostname = ipv4;
+                                row.link = url.toString();
+                            } catch (e) {}
+                        } else {
+                            // Special handling for WireGuard config text
+                            const endpointRegex = /Endpoint = ([^:]+):(\d+)/;
+                            const match = originalLink.match(endpointRegex);
+                            if (match) {
+                                row.link = originalLink.replace(
+                                    `Endpoint = ${match[1]}:${match[2]}`,
+                                    `Endpoint = ${ipv4}:${match[2]}`
+                                );
+                            }
+                        }
+                    } else if (qrModal.inbound.protocol == Protocols.AMNEZIAWG) {
+                        if (originalLink.startsWith('vpn://')) {
+                            try {
+                                const parts = originalLink.slice(6).split('#');
+                                const decoded = atob(parts[0].replace(/-/g, '+').replace(/_/g, '/'));
+                                const endpointRegex = /Endpoint = ([^:]+):(\d+)/;
+                                const match = decoded.match(endpointRegex);
+                                if (match) {
+                                    const updated = decoded.replace(`Endpoint = ${match[1]}:${match[2]}`, `Endpoint = ${ipv4}:${match[2]}`);
+                                    const b64 = (typeof safeBase64 === 'function') ? safeBase64(updated) : btoa(updated);
+                                    row.link = `vpn://${b64}` + (parts[1] ? `#${parts[1]}` : '');
+                                }
+                            } catch (e) {}
                         }
                     } else if (qrModal.inbound.protocol == Protocols.VMESS) {
                         // Decode VMESS link from Base64
@@ -196,6 +225,12 @@
                         // Re-encode the updated VMESS config to Base64
                         const updatedBase64 = btoa(JSON.stringify(vmessConfig));
                         row.link = `vmess://${updatedBase64}`;
+                    } else if (qrModal.inbound.protocol == Protocols.MTPROTO) {
+                        try {
+                            const url = new URL(originalLink);
+                            url.searchParams.set('server', ipv4);
+                            row.link = url.toString();
+                        } catch (e) {}
                     } else {
                         // For other protocols using URL format
                         const url = new URL(originalLink);
