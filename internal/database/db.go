@@ -2,24 +2,31 @@ package database
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"os"
 	"path"
 	"slices"
+	"strings"
+	"time"
 
 	"x-ui/config"
 	"x-ui/internal/database/model"
 	"x-ui/internal/util/crypto"
 	"x-ui/xray"
 
-	"gorm.io/driver/sqlite"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-var db *gorm.DB
+var (
+	db            *gorm.DB
+	currentDBPath string
+)
 
 const (
 	defaultUsername = "admin"
@@ -27,8 +34,9 @@ const (
 	defaultSecret   = ""
 )
 
-func initModels() error {
-	models := []interface{}{
+// allModels returns every persistent database model in schema dependency order.
+func allModels() []interface{} {
+	return []interface{}{
 		&model.User{},
 		&model.Inbound{},
 		&model.OutboundTraffics{},
@@ -36,9 +44,16 @@ func initModels() error {
 		&model.InboundClientIps{},
 		&xray.ClientTraffic{},
 		&model.HistoryOfSeeders{},
+		&model.NodeClient{},
+		&model.NodeClientLink{},
+		&model.ClientDevice{},
+		&model.Node{},
 	}
-	for _, model := range models {
-		if err := db.AutoMigrate(model); err != nil {
+}
+
+func initModels() error {
+	for _, m := range allModels() {
+		if err := db.AutoMigrate(m); err != nil {
 			log.Printf("Error auto migrating model: %v", err)
 			return err
 		}
@@ -61,9 +76,14 @@ func initUser() error {
 		}
 
 		user := &model.User{
-			Username:    defaultUsername,
-			Password:    hashedPassword,
-			LoginSecret: defaultSecret,
+			Username:        defaultUsername,
+			Password:        hashedPassword,
+			LoginSecret:     defaultSecret,
+			Role:            "admin",
+			Permissions:     "*",
+			AllowedInbounds: "*",
+			CanResetTraffic: true,
+			Status:          "active",
 		}
 		return db.Create(user).Error
 	}
@@ -84,11 +104,15 @@ func runSeeders(isUsersEmpty bool) error {
 		return db.Create(hashSeeder).Error
 	} else {
 		var seedersHistory []string
-		db.Model(&model.HistoryOfSeeders{}).Pluck("seeder_name", &seedersHistory)
+		if err := db.Model(&model.HistoryOfSeeders{}).Pluck("seeder_name", &seedersHistory).Error; err != nil {
+			return err
+		}
 
 		if !slices.Contains(seedersHistory, "UserPasswordHash") && !isUsersEmpty {
 			var users []model.User
-			db.Find(&users)
+			if err := db.Find(&users).Error; err != nil {
+				return err
+			}
 
 			for _, user := range users {
 				hashedPassword, err := crypto.HashPasswordAsBcrypt(user.Password)
@@ -96,7 +120,9 @@ func runSeeders(isUsersEmpty bool) error {
 					log.Printf("Error hashing password for user '%s': %v", user.Username, err)
 					return err
 				}
-				db.Model(&user).Update("password", hashedPassword)
+				if err := db.Model(&user).Update("password", hashedPassword).Error; err != nil {
+					return err
+				}
 			}
 
 			hashSeeder := &model.HistoryOfSeeders{
@@ -116,12 +142,6 @@ func isTableEmpty(tableName string) (bool, error) {
 }
 
 func InitDB(dbPath string) error {
-	dir := path.Dir(dbPath)
-	err := os.MkdirAll(dir, fs.ModePerm)
-	if err != nil {
-		return err
-	}
-
 	var gormLogger logger.Interface
 
 	if config.IsDebug() {
@@ -133,9 +153,53 @@ func InitDB(dbPath string) error {
 	c := &gorm.Config{
 		Logger: gormLogger,
 	}
-	db, err = gorm.Open(sqlite.Open(dbPath), c)
-	if err != nil {
-		return err
+
+	if config.GetDBType() == config.DBTypePostgres {
+		dsn := config.GetPostgresDSN()
+		currentDBPath = dsn
+		var err error
+		db, err = gorm.Open(postgres.Open(dsn), c)
+		if err != nil {
+			return err
+		}
+
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		// Connection pooling for PostgreSQL
+		sqlDB.SetMaxOpenConns(50)
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetConnMaxLifetime(time.Hour)
+	} else {
+		dir := path.Dir(dbPath)
+		err := os.MkdirAll(dir, fs.ModePerm)
+		if err != nil {
+			return err
+		}
+
+		currentDBPath = dbPath
+		db, err = gorm.Open(openSQLite(dbPath), c)
+		if err != nil {
+			db, err = gorm.Open(openSQLiteSimple(dbPath), c)
+			if err != nil {
+				return err
+			}
+		}
+
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		// Configure connection pool for SQLite to prevent starvation and lock contention
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetMaxIdleConns(5)
+		sqlDB.SetConnMaxLifetime(time.Hour)
+
+		// Enable WAL mode, set a 10s busy timeout, and use NORMAL synchronous mode for high throughput without lock contention.
+		db.Exec("PRAGMA journal_mode = WAL;")
+		db.Exec("PRAGMA busy_timeout = 10000;")
+		db.Exec("PRAGMA synchronous = NORMAL;")
 	}
 
 	if err := initModels(); err != nil {
@@ -143,6 +207,9 @@ func InitDB(dbPath string) error {
 	}
 
 	isUsersEmpty, err := isTableEmpty("users")
+	if err != nil {
+		return err
+	}
 
 	if err := initUser(); err != nil {
 		return err
@@ -179,11 +246,77 @@ func IsSQLiteDB(file io.ReaderAt) (bool, error) {
 	return bytes.Equal(buf, signature), nil
 }
 
+func ValidateSQLiteDB(filePath string) error {
+	c := &gorm.Config{
+		Logger: logger.Discard,
+	}
+
+	tempDB, err := gorm.Open(openSQLiteSimple(filePath), c)
+	if err != nil {
+		return fmt.Errorf("failed to open database file: %w", err)
+	}
+
+	sqlDB, err := tempDB.DB()
+	if err != nil {
+		return fmt.Errorf("failed to get sql handle: %w", err)
+	}
+	defer sqlDB.Close()
+
+	// Integrity check to ensure pages and tree structures are valid
+	var integrityResult string
+	if err := tempDB.Raw("PRAGMA integrity_check(1);").Scan(&integrityResult).Error; err != nil {
+		return fmt.Errorf("integrity check query failed: %w", err)
+	}
+	if !strings.EqualFold(integrityResult, "ok") {
+		return fmt.Errorf("database integrity check failed: %s", integrityResult)
+	}
+
+	// Verify that at least one of the essential x-ui tables exists
+	var tableCount int64
+	if err := tempDB.Raw("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('inbounds', 'settings', 'users');").Scan(&tableCount).Error; err != nil {
+		return fmt.Errorf("failed to inspect database tables: %w", err)
+	}
+	if tableCount == 0 {
+		return fmt.Errorf("database does not contain valid x-ui tables (inbounds, settings, or users)")
+	}
+
+	// Truncate any WAL created during open/read so the file remains clean
+	_ = tempDB.Exec("PRAGMA wal_checkpoint(TRUNCATE);").Error
+	return nil
+}
+
 func Checkpoint() error {
+	if config.GetDBType() == config.DBTypePostgres {
+		return nil
+	}
 	// Update WAL
 	err := db.Exec("PRAGMA wal_checkpoint;").Error
 	if err != nil {
 		return err
 	}
 	return nil
+}
+
+func IsPostgres() bool {
+	return config.GetDBType() == config.DBTypePostgres
+}
+
+// TestPostgresConnection verifies that the configured PostgreSQL DSN accepts connections cleanly.
+func TestPostgresConnection() error {
+	if config.GetDBType() != config.DBTypePostgres {
+		return fmt.Errorf("current configuration is not set to PostgreSQL (XUI_DB_TYPE=%q)", os.Getenv("XUI_DB_TYPE"))
+	}
+	testDB, err := gorm.Open(postgres.Open(config.GetPostgresDSN()), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		return err
+	}
+	sqlDB, err := testDB.DB()
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return sqlDB.PingContext(ctx)
 }
