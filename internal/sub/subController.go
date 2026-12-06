@@ -13,6 +13,9 @@ import (
 
 type SUBController struct {
 	subTitle       string
+	subSupportUrl  string
+	subProfileUrl  string
+	subAnnounce    string
 	subPath        string
 	subJsonPath    string
 	subEncrypt     bool
@@ -35,10 +38,16 @@ func NewSUBController(
 	jsonMux string,
 	jsonRules string,
 	subTitle string,
+	subSupportUrl string,
+	subProfileUrl string,
+	subAnnounce string,
 ) *SUBController {
 	sub := NewSubService(showInfo, rModel)
 	a := &SUBController{
 		subTitle:       subTitle,
+		subSupportUrl:  subSupportUrl,
+		subProfileUrl:  subProfileUrl,
+		subAnnounce:    subAnnounce,
 		subPath:        subPath,
 		subJsonPath:    jsonPath,
 		subEncrypt:     encrypt,
@@ -63,6 +72,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 
 func (a *SUBController) subs(c *gin.Context) {
 	subId := c.Param("subid")
+	RecordClientDevice(c, subId)
 	var host string
 	if h, err := getHostFromXFH(c.GetHeader("X-Forwarded-Host")); err == nil {
 		host = h
@@ -96,7 +106,21 @@ func (a *SUBController) subs(c *gin.Context) {
 		// Add headers
 		c.Writer.Header().Set("Subscription-Userinfo", header)
 		c.Writer.Header().Set("Profile-Update-Interval", a.updateInterval)
-		c.Writer.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subTitle)))
+
+		if a.subTitle != "" {
+			c.Writer.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subTitle)))
+		} else if a.subTitle == "" {
+			c.Writer.Header().Set("Profile-Title", ResultsEmails[0])
+		}
+		if a.subSupportUrl != "" {
+			c.Writer.Header().Set("Support-Url", a.subSupportUrl)
+		}
+		if a.subProfileUrl != "" {
+			c.Writer.Header().Set("Profile-Web-Page-Url", a.subProfileUrl)
+		}
+		if a.subAnnounce != "" {
+			c.Writer.Header().Set("Announce", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subAnnounce)))
+		}
 
 		acceptHeader := c.GetHeader("Accept")
 		headerMap := parseHeaderString(header)
@@ -138,6 +162,7 @@ func (a *SUBController) subs(c *gin.Context) {
 
 func (a *SUBController) subJsons(c *gin.Context) {
 	subId := c.Param("subid")
+	RecordClientDevice(c, subId)
 	var host string
 	if h, err := getHostFromXFH(c.GetHeader("X-Forwarded-Host")); err == nil {
 		host = h
@@ -160,7 +185,21 @@ func (a *SUBController) subJsons(c *gin.Context) {
 		// Add headers
 		c.Writer.Header().Set("Subscription-Userinfo", header)
 		c.Writer.Header().Set("Profile-Update-Interval", a.updateInterval)
-		c.Writer.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subTitle)))
+
+		if a.subTitle != "" {
+			c.Writer.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subTitle)))
+		} else if a.subTitle == "" {
+			c.Writer.Header().Set("Profile-Title", subId)
+		}
+		if a.subSupportUrl != "" {
+			c.Writer.Header().Set("Support-Url", a.subSupportUrl)
+		}
+		if a.subProfileUrl != "" {
+			c.Writer.Header().Set("Profile-Web-Page-Url", a.subProfileUrl)
+		}
+		if a.subAnnounce != "" {
+			c.Writer.Header().Set("Announce", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subAnnounce)))
+		}
 
 		c.String(200, jsonSub)
 	}
@@ -169,6 +208,7 @@ func (a *SUBController) subJsons(c *gin.Context) {
 // New handler for JSON response
 func (a *SUBController) subsJson(c *gin.Context) {
 	subId := c.Param("subid")
+	RecordClientDevice(c, subId)
 	var host string
 	if h, err := getHostFromXFH(c.GetHeader("X-Forwarded-Host")); err == nil {
 		host = h
@@ -201,7 +241,19 @@ func (a *SUBController) subsJson(c *gin.Context) {
 
 	c.Writer.Header().Set("Subscription-Userinfo", header)
 	c.Writer.Header().Set("Profile-Update-Interval", a.updateInterval)
-	c.Writer.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subTitle)))
+
+	if a.subTitle != "" {
+		c.Writer.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subTitle)))
+	}
+	if a.subSupportUrl != "" {
+		c.Writer.Header().Set("Support-Url", a.subSupportUrl)
+	}
+	if a.subProfileUrl != "" {
+		c.Writer.Header().Set("Profile-Web-Page-Url", a.subProfileUrl)
+	}
+	if a.subAnnounce != "" {
+		c.Writer.Header().Set("Announce", "base64:"+base64.StdEncoding.EncodeToString([]byte(a.subAnnounce)))
+	}
 
 	c.JSON(200, gin.H{
 		"result":       resultSlice,

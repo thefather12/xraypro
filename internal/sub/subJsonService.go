@@ -10,6 +10,7 @@ import (
 	"x-ui/internal/logger"
 	"x-ui/internal/util/json_util"
 	"x-ui/internal/util/random"
+	"x-ui/internal/util/wireguard"
 	"x-ui/internal/web/service"
 	"x-ui/xray"
 )
@@ -20,8 +21,7 @@ var defaultJson string
 type SubJsonService struct {
 	configJson       map[string]interface{}
 	defaultOutbounds []json_util.RawMessage
-	fragment         string
-	noises           string
+	fragmentOrNoises bool
 	mux              string
 
 	inboundService service.InboundService
@@ -29,6 +29,9 @@ type SubJsonService struct {
 }
 
 func NewSubJsonService(fragment string, noises string, mux string, rules string, subService *SubService) *SubJsonService {
+	if subService == nil {
+		subService = NewSubService(false, "-ieo")
+	}
 	var configJson map[string]interface{}
 	var defaultOutbounds []json_util.RawMessage
 	json.Unmarshal([]byte(defaultJson), &configJson)
@@ -37,6 +40,46 @@ func NewSubJsonService(fragment string, noises string, mux string, rules string,
 			jsonBytes, _ := json.Marshal(defaultOutbound)
 			defaultOutbounds = append(defaultOutbounds, jsonBytes)
 		}
+	}
+
+	fragmentOrNoises := false
+	if fragment != "" || noises != "" {
+		fragmentOrNoises = true
+		defaultOutboundsSettings := map[string]interface{}{
+			"redirect": "",
+		}
+
+		if fragment != "" {
+			var fragVal interface{}
+			if err := json.Unmarshal([]byte(fragment), &fragVal); err == nil {
+				defaultOutboundsSettings["fragment"] = fragVal
+			} else {
+				defaultOutboundsSettings["fragment"] = json_util.RawMessage(fragment)
+			}
+		}
+
+		if noises != "" {
+			var noiseVal interface{}
+			if err := json.Unmarshal([]byte(noises), &noiseVal); err == nil {
+				defaultOutboundsSettings["noises"] = noiseVal
+			} else {
+				defaultOutboundsSettings["noises"] = json_util.RawMessage(noises)
+			}
+		}
+
+		defaultDirectOutbound := map[string]interface{}{
+			"protocol": "freedom",
+			"settings": defaultOutboundsSettings,
+			"streamSettings": map[string]interface{}{
+				"sockopt": map[string]interface{}{
+					"domainStrategy": "UseIP",
+				},
+			},
+			"tag": "direct_out",
+		}
+		xray.NormalizeFreedomLegacyMasks(defaultDirectOutbound)
+		jsonBytes, _ := json.MarshalIndent(defaultDirectOutbound, "", "  ")
+		defaultOutbounds = append(defaultOutbounds, jsonBytes)
 	}
 
 	if rules != "" {
@@ -49,19 +92,10 @@ func NewSubJsonService(fragment string, noises string, mux string, rules string,
 		configJson["routing"] = routing
 	}
 
-	if fragment != "" {
-		defaultOutbounds = append(defaultOutbounds, json_util.RawMessage(fragment))
-	}
-
-	if noises != "" {
-		defaultOutbounds = append(defaultOutbounds, json_util.RawMessage(noises))
-	}
-
 	return &SubJsonService{
 		configJson:       configJson,
 		defaultOutbounds: defaultOutbounds,
-		fragment:         fragment,
-		noises:           noises,
+		fragmentOrNoises: fragmentOrNoises,
 		mux:              mux,
 		SubService:       subService,
 	}
@@ -78,13 +112,31 @@ func (s *SubJsonService) GetJson(subId string, host string) (string, string, err
 	var clientTraffics []xray.ClientTraffic
 	var configArray []json_util.RawMessage
 
-	// Prepare Inbounds
-	for _, inbound := range inbounds {
-		clients, err := s.inboundService.GetClients(inbound)
+	nodeHosts := s.SubService.getNodeHostMap()
+	clientsByInbound := make([][]model.Client, len(inbounds))
+	for i, inbound := range inbounds {
+		clients, err := s.SubService.getClients(inbound)
 		if err != nil {
 			logger.Error("SubJsonService - GetClients: Unable to get clients from inbound")
 		}
-		if clients == nil {
+		clientsByInbound[i] = clients
+	}
+	clientTrafficByInboundEmail := s.SubService.loadSubscriptionClientTraffics(inbounds, clientsByInbound, subId)
+	for inboundIndex, inbound := range inbounds {
+		inbound.ClientStats = inbound.ClientStats[:0]
+		for _, client := range clientsByInbound[inboundIndex] {
+			if client.SubID == subId {
+				if traffic, ok := clientTrafficByInboundEmail[inboundClientTrafficKey{inboundID: inbound.Id, email: client.Email}]; ok {
+					inbound.ClientStats = append(inbound.ClientStats, traffic)
+				}
+			}
+		}
+	}
+
+	// Prepare Inbounds
+	for inboundIndex, inbound := range inbounds {
+		clients := clientsByInbound[inboundIndex]
+		if len(clients) == 0 {
 			continue
 		}
 		if len(inbound.Listen) > 0 && inbound.Listen[0] == '@' {
@@ -96,10 +148,11 @@ func (s *SubJsonService) GetJson(subId string, host string) (string, string, err
 			}
 		}
 
+		effectiveHost := s.SubService.resolveInboundAddress(inbound, host, nodeHosts)
 		for _, client := range clients {
-			if client.Enable && client.SubID == subId {
-				clientTraffics = append(clientTraffics, s.SubService.getClientTraffics(inbound.ClientStats, client.Email))
-				newConfigs := s.getConfig(inbound, client, host)
+			if client.SubID == subId {
+				clientTraffics = append(clientTraffics, s.SubService.getClientTraffics(clientTrafficByInboundEmail, inbound.Id, client.Email))
+				newConfigs := s.getConfig(inbound, client, effectiveHost)
 				configArray = append(configArray, newConfigs...)
 			}
 		}
@@ -110,27 +163,7 @@ func (s *SubJsonService) GetJson(subId string, host string) (string, string, err
 	}
 
 	// Prepare statistics
-	for index, clientTraffic := range clientTraffics {
-		if index == 0 {
-			traffic.Up = clientTraffic.Up
-			traffic.Down = clientTraffic.Down
-			traffic.Total = clientTraffic.Total
-			if clientTraffic.ExpiryTime > 0 {
-				traffic.ExpiryTime = clientTraffic.ExpiryTime
-			}
-		} else {
-			traffic.Up += clientTraffic.Up
-			traffic.Down += clientTraffic.Down
-			if traffic.Total == 0 || clientTraffic.Total == 0 {
-				traffic.Total = 0
-			} else {
-				traffic.Total += clientTraffic.Total
-			}
-			if clientTraffic.ExpiryTime != traffic.ExpiryTime {
-				traffic.ExpiryTime = 0
-			}
-		}
-	}
+	traffic = s.SubService.prepareSubscriptionTraffic(subId, clientTraffics)
 
 	// Combile outbounds
 	var finalJson []byte
@@ -145,8 +178,15 @@ func (s *SubJsonService) GetJson(subId string, host string) (string, string, err
 }
 
 func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, host string) []json_util.RawMessage {
+	localJson := *s
+	if s.SubService != nil {
+		localSub := *s.SubService
+		localSub.address = host
+		localJson.SubService = &localSub
+	}
+
 	var newJsonArray []json_util.RawMessage
-	stream := s.streamData(inbound.StreamSettings)
+	stream := localJson.streamData(inbound.StreamSettings)
 
 	externalProxies, ok := stream["externalProxy"].([]interface{})
 	if !ok || len(externalProxies) == 0 {
@@ -163,46 +203,88 @@ func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, 
 	delete(stream, "externalProxy")
 
 	for _, ep := range externalProxies {
-		extPrxy := ep.(map[string]interface{})
-		inbound.Listen = extPrxy["dest"].(string)
-		inbound.Port = int(extPrxy["port"].(float64))
-		newStream := stream
-		switch extPrxy["forceTls"].(string) {
+		extPrxy, ok := ep.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		inboundCopy := *inbound
+		if dest, ok := extPrxy["dest"].(string); ok && strings.TrimSpace(dest) != "" {
+			inboundCopy.Listen = strings.TrimSpace(dest)
+		} else if inboundCopy.Listen == "" || inboundCopy.Listen == "0.0.0.0" || inboundCopy.Listen == "::" {
+			inboundCopy.Listen = host
+		}
+		if port, ok := extPrxy["port"].(float64); ok && port > 0 {
+			inboundCopy.Port = int(port)
+		} else if portInt, ok := extPrxy["port"].(int); ok && portInt > 0 {
+			inboundCopy.Port = portInt
+		}
+		newStream := make(map[string]interface{}, len(stream))
+		for k, v := range stream {
+			newStream[k] = v
+		}
+		if fm, ok := newStream["finalmask"].(map[string]any); ok && len(fm) > 0 {
+			if raw, err := json.Marshal(fm); err == nil {
+				var clonedFM map[string]any
+				if json.Unmarshal(raw, &clonedFM) == nil {
+					newStream["finalmask"] = clonedFM
+					xray.MoveUDPHopToMask(newStream)
+					xray.StripFilterMasks(newStream)
+				}
+			}
+		}
+		forceTls, _ := extPrxy["forceTls"].(string)
+		switch forceTls {
 		case "tls":
-			if newStream["security"] != "tls" {
-				newStream["security"] = "tls"
-				newStream["tslSettings"] = map[string]interface{}{}
+			newStream["security"] = "tls"
+			if epTls, ok := extPrxy["tlsSettings"].(map[string]interface{}); ok && epTls != nil {
+				newStream["tlsSettings"] = localJson.tlsData(epTls)
+			} else if _, ok := newStream["tlsSettings"]; !ok {
+				newStream["tlsSettings"] = map[string]interface{}{}
 			}
 		case "none":
 			if newStream["security"] != "none" {
 				newStream["security"] = "none"
-				delete(newStream, "tslSettings")
+				delete(newStream, "tlsSettings")
 			}
 		}
 		streamSettings, _ := json.MarshalIndent(newStream, "", "  ")
 
 		var newOutbounds []json_util.RawMessage
 
-		switch inbound.Protocol {
+		switch inboundCopy.Protocol {
 		case "vmess":
-			newOutbounds = append(newOutbounds, s.genVnext(inbound, streamSettings, client, ""))
+			newOutbounds = append(newOutbounds, localJson.genVnext(&inboundCopy, streamSettings, client, ""))
 		case "vless":
 			var vlessSettings model.VLESSSettings
-			_ = json.Unmarshal([]byte(inbound.Settings), &vlessSettings)
+			_ = json.Unmarshal([]byte(inboundCopy.Settings), &vlessSettings)
+
+			enc := vlessSettings.Encryption
+			if (enc == "" || enc == "none") && vlessSettings.Decryption != "" && vlessSettings.Decryption != "none" {
+				enc = vlessSettings.Decryption
+			}
 
 			newOutbounds = append(newOutbounds,
-				s.genVnext(inbound, streamSettings, client, vlessSettings.Encryption))
+				localJson.genVnext(&inboundCopy, streamSettings, client, enc))
 		case "trojan", "shadowsocks":
-			newOutbounds = append(newOutbounds, s.genServer(inbound, streamSettings, client))
+			newOutbounds = append(newOutbounds, localJson.genServer(&inboundCopy, streamSettings, client))
+		case "hysteria":
+			newOutbounds = append(newOutbounds, localJson.genHy(&inboundCopy, newStream, client))
+		case "wireguard":
+			newOutbounds = append(newOutbounds, localJson.genWireguard(&inboundCopy, client))
+		case "masque":
+			newOutbounds = append(newOutbounds, localJson.genMasque(&inboundCopy, newStream, client))
+		case "amneziawg", "mtproto":
+			continue
 		}
 
-		newOutbounds = append(newOutbounds, s.defaultOutbounds...)
+		newOutbounds = append(newOutbounds, localJson.defaultOutbounds...)
 		newConfigJson := make(map[string]interface{})
-		for key, value := range s.configJson {
+		for key, value := range localJson.configJson {
 			newConfigJson[key] = value
 		}
 		newConfigJson["outbounds"] = newOutbounds
-		newConfigJson["remarks"] = s.SubService.genRemark(inbound, client.Email, extPrxy["remark"].(string))
+		remark, _ := extPrxy["remark"].(string)
+		newConfigJson["remarks"] = localJson.SubService.genRemark(inbound, client.Email, remark)
 
 		newConfig, _ := json.MarshalIndent(newConfigJson, "", "  ")
 		newJsonArray = append(newJsonArray, newConfig)
@@ -211,19 +293,184 @@ func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, 
 	return newJsonArray
 }
 
+func (s *SubJsonService) genMasque(inbound *model.Inbound, newStream map[string]any, client model.Client) json_util.RawMessage {
+	outbound := Outbound{}
+
+	outbound.Protocol = "masque"
+	outbound.Tag = "proxy"
+
+	if s.mux != "" {
+		outbound.Mux = json_util.RawMessage(s.mux)
+	}
+
+	address := inbound.Listen
+	if address == "" || address == "0.0.0.0" {
+		address = s.SubService.address
+	}
+
+	outbound.Settings = OutboundSettings{
+		Address: address,
+		Port:    inbound.Port,
+	}
+
+	var stream map[string]any
+	json.Unmarshal([]byte(inbound.StreamSettings), &stream)
+
+	clientPass := client.Password
+	if clientPass == "" {
+		clientPass = client.Pass
+	}
+	if clientPass == "" {
+		clientPass = client.ID
+	}
+
+	outMasqueStream := map[string]any{}
+	if stream != nil {
+		if masqueStream, ok := stream["masqueSettings"].(map[string]any); ok {
+			for k, v := range masqueStream {
+				outMasqueStream[k] = v
+			}
+		}
+		if _, exists := newStream["finalmask"]; !exists {
+			if finalmask, ok := stream["finalmask"].(map[string]any); ok {
+				if raw, err := json.Marshal(finalmask); err == nil {
+					var clonedFM map[string]any
+					if json.Unmarshal(raw, &clonedFM) == nil {
+						newStream["finalmask"] = clonedFM
+					}
+				}
+			}
+		}
+		xray.MoveUDPHopToMask(newStream)
+		xray.StripFilterMasks(newStream)
+	}
+
+	if clientPass == "" {
+		if p, ok := outMasqueStream["pass"].(string); ok && p != "" {
+			clientPass = p
+		}
+	}
+
+	outMasqueStream["user"] = client.Email
+	outMasqueStream["pass"] = clientPass
+	newStream["masqueSettings"] = outMasqueStream
+
+	newStream["network"] = "masque"
+	sec, _ := newStream["security"].(string)
+	if sec == "" || sec == "none" {
+		newStream["security"] = "tls"
+	}
+	if _, ok := newStream["tlsSettings"]; !ok {
+		newStream["tlsSettings"] = map[string]any{}
+	}
+	if tls, ok := newStream["tlsSettings"].(map[string]any); ok {
+		if alpns, ok := tls["alpn"].([]interface{}); !ok || len(alpns) == 0 {
+			tls["alpn"] = []string{"h3"}
+		}
+		if sn, ok := tls["serverName"].(string); !ok || sn == "" {
+			if h, ok := outMasqueStream["host"].(string); ok && h != "" {
+				tls["serverName"] = h
+			}
+		}
+	}
+
+	outbound.StreamSettings, _ = json.MarshalIndent(newStream, "", "  ")
+
+	result, _ := json.MarshalIndent(outbound, "", "  ")
+	return result
+}
+
+func (s *SubJsonService) genHy(inbound *model.Inbound, newStream map[string]any, client model.Client) json_util.RawMessage {
+	outbound := Outbound{}
+
+	outbound.Protocol = string(inbound.Protocol)
+	outbound.Tag = "proxy"
+
+	if s.mux != "" {
+		outbound.Mux = json_util.RawMessage(s.mux)
+	}
+
+	var settings, stream map[string]any
+	json.Unmarshal([]byte(inbound.Settings), &settings)
+	var version float64
+	if settings != nil {
+		version, _ = settings["version"].(float64)
+	}
+	outbound.Settings = OutboundSettings{
+		Version: int(version),
+		Address: inbound.Listen,
+		Port:    inbound.Port,
+	}
+
+	json.Unmarshal([]byte(inbound.StreamSettings), &stream)
+	auth := client.Auth
+	outHyStream := map[string]any{
+		"version": int(version),
+	}
+	if stream != nil {
+		if hyStream, ok := stream["hysteriaSettings"].(map[string]any); ok {
+			if auth == "" {
+				if a, ok := hyStream["auth"].(string); ok {
+					auth = a
+				}
+			}
+			if udpIdleTimeout, ok := hyStream["udpIdleTimeout"].(float64); ok {
+				outHyStream["udpIdleTimeout"] = int(udpIdleTimeout)
+			}
+			if _, exists := newStream["finalmask"]; !exists {
+				if finalmask, ok := hyStream["finalmask"].(map[string]any); ok {
+					if raw, err := json.Marshal(finalmask); err == nil {
+						var clonedFM map[string]any
+						if json.Unmarshal(raw, &clonedFM) == nil {
+							newStream["finalmask"] = clonedFM
+						}
+					}
+				}
+			}
+		}
+		if _, exists := newStream["finalmask"]; !exists {
+			if finalmask, ok := stream["finalmask"].(map[string]any); ok {
+				if raw, err := json.Marshal(finalmask); err == nil {
+					var clonedFM map[string]any
+					if json.Unmarshal(raw, &clonedFM) == nil {
+						newStream["finalmask"] = clonedFM
+					}
+				}
+			}
+		}
+		xray.MoveUDPHopToMask(newStream)
+		xray.StripFilterMasks(newStream)
+	}
+	outHyStream["auth"] = auth
+	newStream["hysteriaSettings"] = outHyStream
+
+	newStream["network"] = "hysteria"
+	newStream["security"] = "tls"
+
+	outbound.StreamSettings, _ = json.MarshalIndent(newStream, "", "  ")
+
+	result, _ := json.MarshalIndent(outbound, "", "  ")
+	return result
+}
+
 func (s *SubJsonService) streamData(stream string) map[string]interface{} {
 	var streamSettings map[string]interface{}
 	json.Unmarshal([]byte(stream), &streamSettings)
 	security, _ := streamSettings["security"].(string)
 	if security == "tls" {
-		streamSettings["tlsSettings"] = s.tlsData(streamSettings["tlsSettings"].(map[string]interface{}))
+		if tlsMap, ok := streamSettings["tlsSettings"].(map[string]interface{}); ok {
+			streamSettings["tlsSettings"] = s.tlsData(tlsMap)
+		}
 	} else if security == "reality" {
-		streamSettings["realitySettings"] = s.realityData(streamSettings["realitySettings"].(map[string]interface{}))
+		if realityMap, ok := streamSettings["realitySettings"].(map[string]interface{}); ok {
+			streamSettings["realitySettings"] = s.realityData(realityMap)
+		}
 	}
 	delete(streamSettings, "sockopt")
+	xray.StripFilterMasks(streamSettings)
 
-	if s.fragment != "" {
-		streamSettings["sockopt"] = json_util.RawMessage(`{"dialerProxy": "fragment", "tcpKeepAliveIdle": 100, "tcpMptcp": true, "penetrate": true}`)
+	if s.fragmentOrNoises {
+		streamSettings["sockopt"] = json_util.RawMessage(`{"dialerProxy": "direct_out", "tcpKeepAliveIdle": 100}`)
 	}
 
 	// remove proxy protocol
@@ -235,6 +482,13 @@ func (s *SubJsonService) streamData(stream string) map[string]interface{} {
 		streamSettings["wsSettings"] = s.removeAcceptProxy(streamSettings["wsSettings"])
 	case "httpupgrade":
 		streamSettings["httpupgradeSettings"] = s.removeAcceptProxy(streamSettings["httpupgradeSettings"])
+	case "xhttp", "splithttp":
+		if xh := s.removeAcceptProxy(streamSettings["xhttpSettings"]); xh != nil {
+			streamSettings["xhttpSettings"] = xh
+		}
+		if sh := s.removeAcceptProxy(streamSettings["splithttpSettings"]); sh != nil {
+			streamSettings["splithttpSettings"] = sh
+		}
 	}
 	return streamSettings
 }
@@ -249,39 +503,85 @@ func (s *SubJsonService) removeAcceptProxy(setting interface{}) map[string]inter
 
 func (s *SubJsonService) tlsData(tData map[string]interface{}) map[string]interface{} {
 	tlsData := make(map[string]interface{}, 1)
+	if tData == nil {
+		return tlsData
+	}
 	tlsClientSettings, _ := tData["settings"].(map[string]interface{})
 
 	tlsData["serverName"] = tData["serverName"]
 	tlsData["alpn"] = tData["alpn"]
+	if fingerprint, ok := tlsClientSettings["fingerprint"].(string); ok && fingerprint != "" {
+		tlsData["fingerprint"] = fingerprint
+	} else if fingerprint, ok := tData["fingerprint"].(string); ok && fingerprint != "" {
+		tlsData["fingerprint"] = fingerprint
+	}
 	if allowInsecure, ok := tlsClientSettings["allowInsecure"].(bool); ok {
 		tlsData["allowInsecure"] = allowInsecure
+	} else if allowInsecure, ok := tData["allowInsecure"].(bool); ok {
+		tlsData["allowInsecure"] = allowInsecure
 	}
-	if fingerprint, ok := tlsClientSettings["fingerprint"].(string); ok {
-		tlsData["fingerprint"] = fingerprint
+	if minVersion, ok := tData["minVersion"].(string); ok && minVersion != "" {
+		tlsData["minVersion"] = minVersion
+	}
+	if maxVersion, ok := tData["maxVersion"].(string); ok && maxVersion != "" {
+		tlsData["maxVersion"] = maxVersion
+	}
+	if cipherSuites, ok := tData["cipherSuites"].(string); ok && cipherSuites != "" {
+		tlsData["cipherSuites"] = cipherSuites
+	}
+	if useSystemCA, ok := tData["useSystemCA"].(bool); ok {
+		tlsData["useSystemCA"] = useSystemCA
+	}
+	if echConfigList, ok := tlsClientSettings["echConfigList"].(string); ok && strings.TrimSpace(echConfigList) != "" {
+		tlsData["echConfigList"] = strings.TrimSpace(echConfigList)
+	} else if echConfigList, ok := tData["echConfigList"].(string); ok && strings.TrimSpace(echConfigList) != "" {
+		tlsData["echConfigList"] = strings.TrimSpace(echConfigList)
+	}
+	if echForceQuery, ok := tlsClientSettings["echForceQuery"].(string); ok && strings.TrimSpace(echForceQuery) != "" && echForceQuery != "none" {
+		tlsData["echForceQuery"] = strings.TrimSpace(echForceQuery)
+	} else if echForceQuery, ok := tData["echForceQuery"].(string); ok && strings.TrimSpace(echForceQuery) != "" && echForceQuery != "none" {
+		tlsData["echForceQuery"] = strings.TrimSpace(echForceQuery)
 	}
 	return tlsData
 }
 
 func (s *SubJsonService) realityData(rData map[string]interface{}) map[string]interface{} {
 	rltyData := make(map[string]interface{}, 1)
+	if rData == nil {
+		return rltyData
+	}
 	rltyClientSettings, _ := rData["settings"].(map[string]interface{})
 
 	rltyData["show"] = false
-	rltyData["publicKey"] = rltyClientSettings["publicKey"]
-	rltyData["fingerprint"] = rltyClientSettings["fingerprint"]
-	rltyData["mldsa65Verify"] = rltyClientSettings["mldsa65Verify"]
+	if rltyClientSettings != nil {
+		rltyData["publicKey"] = rltyClientSettings["publicKey"]
+		rltyData["fingerprint"] = rltyClientSettings["fingerprint"]
+		rltyData["mldsa65Verify"] = rltyClientSettings["mldsa65Verify"]
+	}
 
-	// Set random data
-	rltyData["spiderX"] = "/" + random.Seq(15)
-	shortIds, ok := rData["shortIds"].([]interface{})
-	if ok && len(shortIds) > 0 {
-		rltyData["shortId"] = shortIds[random.Num(len(shortIds))].(string)
+	// Set spiderX (custom or random)
+	if spx, ok := rltyClientSettings["spiderX"].(string); ok && spx != "" {
+		rltyData["spiderX"] = spx
+	} else {
+		rltyData["spiderX"] = "/" + random.Seq(15)
+	}
+	if shortIds, ok := rData["shortIds"].([]interface{}); ok && len(shortIds) > 0 {
+		idx := random.Num(len(shortIds))
+		if str, ok := shortIds[idx].(string); ok {
+			rltyData["shortId"] = str
+		} else {
+			rltyData["shortId"] = fmt.Sprint(shortIds[idx])
+		}
 	} else {
 		rltyData["shortId"] = ""
 	}
-	serverNames, ok := rData["serverNames"].([]interface{})
-	if ok && len(serverNames) > 0 {
-		rltyData["serverName"] = serverNames[random.Num(len(serverNames))].(string)
+	if serverNames, ok := rData["serverNames"].([]interface{}); ok && len(serverNames) > 0 {
+		idx := random.Num(len(serverNames))
+		if str, ok := serverNames[idx].(string); ok {
+			rltyData["serverName"] = str
+		} else {
+			rltyData["serverName"] = fmt.Sprint(serverNames[idx])
+		}
 	} else {
 		rltyData["serverName"] = ""
 	}
@@ -341,11 +641,24 @@ func (s *SubJsonService) genServer(inbound *model.Inbound, streamSettings json_u
 		method, _ := inboundSettings["method"].(string)
 		serverData[0].Method = method
 
+		clientPwd := client.Password
+		if client.SSPassword != "" {
+			clientPwd = client.SSPassword
+		}
+
 		// server password in multi-user 2022 protocols
 		if strings.HasPrefix(method, "2022") {
 			if serverPassword, ok := inboundSettings["password"].(string); ok {
-				serverData[0].Password = fmt.Sprintf("%s:%s", serverPassword, client.Password)
+				if clientPwd != "" {
+					serverData[0].Password = fmt.Sprintf("%s:%s", serverPassword, clientPwd)
+				} else {
+					serverData[0].Password = serverPassword
+				}
 			}
+		} else if clientPwd != "" {
+			serverData[0].Password = clientPwd
+		} else if serverPassword, ok := inboundSettings["password"].(string); ok {
+			serverData[0].Password = serverPassword
 		}
 	}
 
@@ -375,6 +688,9 @@ type Outbound struct {
 type OutboundSettings struct {
 	Vnext   []VnextSetting  `json:"vnext,omitempty"`
 	Servers []ServerSetting `json:"servers,omitempty"`
+	Version int             `json:"version,omitempty"`
+	Address string          `json:"address,omitempty"`
+	Port    int             `json:"port,omitempty"`
 }
 
 type VnextSetting struct {
@@ -398,4 +714,86 @@ type ServerSetting struct {
 	Port     int    `json:"port"`
 	Flow     string `json:"flow,omitempty"`
 	Method   string `json:"method,omitempty"`
+}
+
+func (s *SubJsonService) genWireguard(inbound *model.Inbound, client model.Client) json_util.RawMessage {
+	var settings map[string]interface{}
+	json.Unmarshal([]byte(inbound.Settings), &settings)
+
+	serverPubKey, _ := settings["pubKey"].(string)
+	if serverPubKey == "" {
+		serverPubKey, _ = settings["publicKey"].(string)
+	}
+	if serverPubKey == "" {
+		if secKey, ok := settings["secretKey"].(string); ok && secKey != "" {
+			if pub, err := wireguard.PublicKeyFromPrivate(secKey); err == nil && pub != "" {
+				serverPubKey = pub
+			} else {
+				serverPubKey = getWireguardPubKey(secKey)
+			}
+		} else if secKey, ok := settings["privateKey"].(string); ok && secKey != "" {
+			if pub, err := wireguard.PublicKeyFromPrivate(secKey); err == nil && pub != "" {
+				serverPubKey = pub
+			} else {
+				serverPubKey = getWireguardPubKey(secKey)
+			}
+		}
+	}
+	serverPubKey = strings.TrimSpace(serverPubKey)
+
+	privKey := strings.TrimSpace(client.PrivateKey)
+	if privKey == "" {
+		privKey = strings.TrimSpace(client.Password)
+	}
+	allowedIps := []string{"10.0.0.2/32"}
+	if len(client.AllowedIPs) > 0 {
+		allowedIps = client.AllowedIPs
+	}
+
+	address := s.SubService.address
+	if inbound.Listen != "" && inbound.Listen != "0.0.0.0" {
+		address = inbound.Listen
+	}
+
+	peer := map[string]interface{}{
+		"publicKey":  serverPubKey,
+		"public_key": serverPubKey,
+		"endpoint":   fmt.Sprintf("%s:%d", address, inbound.Port),
+	}
+	psk := strings.TrimSpace(client.Psk)
+	if psk == "" {
+		psk = strings.TrimSpace(client.PreSharedKey)
+	}
+	if psk != "" {
+		peer["preSharedKey"] = psk
+		peer["presharedKey"] = psk
+		peer["pre_shared_key"] = psk
+		peer["psk"] = psk
+	}
+	if client.KeepAlive > 0 {
+		peer["keepAlive"] = client.KeepAlive
+		peer["keep_alive"] = client.KeepAlive
+	}
+	if reserved, ok := settings["reserved"].([]interface{}); ok && len(reserved) > 0 {
+		peer["reserved"] = reserved
+	}
+
+	wgSettings := map[string]interface{}{
+		"secretKey":  privKey,
+		"secret_key": privKey,
+		"address":    allowedIps,
+		"peers":      []interface{}{peer},
+	}
+	if mtu, ok := settings["mtu"].(float64); ok && mtu > 0 {
+		wgSettings["mtu"] = int(mtu)
+	}
+
+	outbound := map[string]interface{}{
+		"protocol": "wireguard",
+		"tag":      "proxy",
+		"settings": wgSettings,
+	}
+
+	res, _ := json.Marshal(outbound)
+	return json_util.RawMessage(res)
 }
