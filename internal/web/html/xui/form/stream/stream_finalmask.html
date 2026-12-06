@@ -1,0 +1,230 @@
+{{ define "form/streamFinalMask" }}
+<a-form :colon="false" :label-col="{ md: {span:8} }"
+    v-if="inbound.protocol == Protocols.HYSTERIA || inbound.protocol == Protocols.MASQUE || ['kcp', 'tcp', 'ws', 'grpc', 'httpupgrade', 'xhttp', 'hysteria', 'masque', 'xdrive'].includes(inbound.stream.network)"
+    :wrapper-col="{ md: {span:14} }">
+    <a-divider :style="{ margin: '5px 0 0' }"></a-divider>
+
+    <!-- TCP Masks (RAW, WS, HTTPUpgrade, gRPC, XHTTP, MASQUE, XDRIVE) -->
+    <template v-if="['tcp', 'ws', 'grpc', 'httpupgrade', 'xhttp', 'masque', 'xdrive'].includes(inbound.stream.network)">
+        <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.tcpMasks" }}'>
+            <a-button icon="plus" type="primary" size="small"
+                @click="inbound.stream.addTcpMask('header-custom')"></a-button>
+        </a-form-item>
+        <template v-if="inbound.stream.finalmask.tcp && inbound.stream.finalmask.tcp.length > 0">
+            <a-form v-for="(mask, index) in inbound.stream.finalmask.tcp"
+                :key="'tcp-' + index" :colon="false"
+                :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
+                <a-divider :style="{ margin: '0' }"> {{ i18n "pages.inbounds.stream.finalmask.tcpMask" }} [[ index + 1 ]]
+                    <a-icon type="delete"
+                        @click="() => inbound.stream.delTcpMask(index)"
+                        :style="{ color: 'rgb(255, 77, 79)', cursor: 'pointer' }"></a-icon>
+                </a-divider>
+                <a-form-item label='{{ i18n "pages.xray.outbound.type" }}'>
+                    <a-select v-model="mask.type"
+                        @change="(type) => mask.settings = mask._getDefaultSettings(type, {})"
+                        :dropdown-class-name="themeSwitcher.currentTheme">
+                        <a-select-option value="header-custom">Header Custom</a-select-option>
+                        <a-select-option value="fragment">Fragment</a-select-option>
+                        <a-select-option value="sudoku">Sudoku</a-select-option>
+                        <a-select-option value="xmc">XMC (Minecraft)</a-select-option>
+                        <a-select-option value="filter">{{ i18n "pages.inbounds.stream.finalmask.filter" }}</a-select-option>
+                    </a-select>
+                </a-form-item>
+
+                <!-- TCP header-custom -->
+                <template v-if="mask.type === 'header-custom'">
+                    {{ template "form/headerCustomTcp" "mask" }}
+                </template>
+
+                <!-- TCP fragment -->
+                <template v-if="mask.type === 'fragment'">
+                    {{ template "form/fragmentFields" "mask" }}
+                </template>
+
+                <!-- TCP sudoku -->
+                <template v-if="mask.type === 'sudoku'">
+                    {{ template "form/sudokuFields" "mask" }}
+                </template>
+
+                <!-- TCP xmc -->
+                <template v-if="mask.type === 'xmc'">
+                    {{ template "form/xmcFields" "mask" }}
+                </template>
+
+                <!-- TCP filter -->
+                <template v-if="mask.type === 'filter'">
+                    {{ template "form/filterFields" "mask" }}
+                </template>
+            </a-form>
+        </template>
+    </template>
+
+    <!-- UDP Masks (RAW UDP, KCP, Hysteria, XHTTP H3, MASQUE, XDRIVE) -->
+    <template v-if="inbound.protocol == Protocols.HYSTERIA || inbound.protocol == Protocols.MASQUE || ['kcp', 'xhttp', 'masque', 'xdrive'].includes(inbound.stream.network)">
+        <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.udpMasks" }}'>
+            <a-button icon="plus" type="primary" size="small"
+                @click="inbound.stream.addUdpMask([Protocols.HYSTERIA, Protocols.MASQUE].includes(inbound.protocol) ? 'salamander' : 'mkcp-legacy')"></a-button>
+        </a-form-item>
+        <template
+            v-if="inbound.stream.finalmask.udp && inbound.stream.finalmask.udp.length > 0">
+            <a-form v-for="(mask, index) in inbound.stream.finalmask.udp"
+                :key="'udp-' + index" :colon="false"
+                :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
+                <a-divider :style="{ margin: '0' }"> {{ i18n "pages.inbounds.stream.finalmask.udpMask" }} [[ index + 1 ]]
+                    <a-icon type="delete"
+                        @click="() => inbound.stream.delUdpMask(index)"
+                        :style="{ color: 'rgb(255, 77, 79)', cursor: 'pointer' }"></a-icon>
+                </a-divider>
+                <a-form-item label='{{ i18n "pages.xray.outbound.type" }}'>
+                    <a-select v-model="mask.type"
+                        @change="(type) => mask.settings = mask._getDefaultSettings(type, {})"
+                        :dropdown-class-name="themeSwitcher.currentTheme">
+                        <template v-if="inbound.protocol === Protocols.HYSTERIA">
+                            <a-select-option value="salamander">Salamander (Hysteria2)</a-select-option>
+                            <a-select-option value="sudoku">Sudoku</a-select-option>
+                            <a-select-option value="noise">Noise</a-select-option>
+                            <a-select-option value="header-custom">Header Custom</a-select-option>
+                            <a-select-option value="realm">Realm</a-select-option>
+                            <a-select-option value="filter">{{ i18n "pages.inbounds.stream.finalmask.filter" }}</a-select-option>
+                        </template>
+                        <template v-else>
+                            <a-select-option value="mkcp-legacy">mKCP Legacy</a-select-option>
+                            <a-select-option v-if="inbound.stream.network === 'kcp'" value="xdns">xDNS</a-select-option>
+                            <a-select-option value="xicmp">xICMP</a-select-option>
+                            <a-select-option value="header-custom">Header Custom</a-select-option>
+                            <a-select-option value="noise">Noise</a-select-option>
+                            <a-select-option value="salamander">Salamander</a-select-option>
+                            <a-select-option value="sudoku">Sudoku</a-select-option>
+                            <a-select-option value="realm">Realm</a-select-option>
+                            <a-select-option value="filter">{{ i18n "pages.inbounds.stream.finalmask.filter" }}</a-select-option>
+                        </template>
+                    </a-select>
+                </a-form-item>
+                <a-form-item label='{{ i18n "password" }}'
+                    v-if="['salamander', 'sudoku'].includes(mask.type)">
+                    <a-input v-model.trim="mask.settings.password"
+                        placeholder='{{ i18n "pages.inbounds.stream.finalmask.obfuscationPassword" }}'></a-input>
+                </a-form-item>
+                <template v-if="mask.type === 'mkcp-legacy'">
+                    {{ template "form/mkcpLegacyFields" "mask" }}
+                </template>
+                <template v-if="mask.type === 'xdns'">
+                    {{ template "form/xdnsDomains" "mask" }}
+                </template>
+                <template v-if="mask.type === 'header-custom'">
+                    {{ template "form/headerCustomUdp" "mask" }}
+                </template>
+                <template v-if="mask.type === 'noise'">
+                    {{ template "form/noiseFields" "mask" }}
+                </template>
+                <template v-if="mask.type === 'sudoku'">
+                    {{ template "form/sudokuFields" "mask" }}
+                </template>
+                <template v-if="mask.type === 'xicmp'">
+                    {{ template "form/xicmpFields" "mask" }}
+                </template>
+                <template v-if="mask.type === 'realm'">
+                    {{ template "form/realmFields" "mask" }}
+                </template>
+                <template v-if="mask.type === 'filter'">
+                    {{ template "form/filterFields" "mask" }}
+                </template>
+            </a-form>
+        </template>
+    </template>
+
+    <!-- QUIC Params (XHTTP H3, Hysteria, Masque) -->
+    <template v-if="inbound.protocol == Protocols.HYSTERIA || inbound.protocol == Protocols.MASQUE || ['xhttp', 'masque'].includes(inbound.stream.network)">
+        <a-divider :style="{ margin: '5px 0 0' }"></a-divider>
+        <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.quicParams" }}'>
+            <a-switch v-model="inbound.stream.finalmask.quicParamsEnable"></a-switch>
+        </a-form-item>
+        <template v-if="inbound.stream.finalmask.quicParams">
+            <a-form-item label='{{ i18n "pages.inbounds.stream.kcp.congestion" }}'>
+                <a-select v-model="inbound.stream.finalmask.quicParams.congestion"
+                    :dropdown-class-name="themeSwitcher.currentTheme">
+                    <a-select-option value="">{{ i18n "none" }}</a-select-option>
+                    <a-select-option value="reno">reno</a-select-option>
+                    <a-select-option value="bbr">bbr</a-select-option>
+                    <a-select-option value="brutal">brutal</a-select-option>
+                    <a-select-option value="force-brutal">force-brutal</a-select-option>
+                </a-select>
+            </a-form-item>
+            <a-form-item v-if="!['reno', 'force-brutal'].includes(inbound.stream.finalmask.quicParams.congestion)">
+                <template slot="label">
+                    <a-tooltip>
+                        <template slot="title">
+                            <span>{{ i18n "pages.inbounds.stream.finalmask.bbrProfileDesc" }}</span>
+                        </template>
+                        {{ i18n "pages.inbounds.stream.finalmask.bbrProfile" }} <a-icon type="question-circle"></a-icon>
+                    </a-tooltip>
+                </template>
+                <a-select v-model="inbound.stream.finalmask.quicParams.bbrProfile" :dropdown-class-name="themeSwitcher.currentTheme">
+                    <a-select-option value="">standard</a-select-option>
+                    <a-select-option value="conservative">conservative</a-select-option>
+                    <a-select-option value="aggressive">aggressive</a-select-option>
+                </a-select>
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.debug" }}'>
+                <a-switch v-model="inbound.stream.finalmask.quicParams.debug"></a-switch>
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.brutalUp" }} Mbps'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.brutalUp" :min="0" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.brutalDown" }} Mbps'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.brutalDown" :min="0" />
+            </a-form-item>
+            <a-form-item>
+                <template slot="label">
+                    <a-tooltip>
+                        <template slot="title">
+                            <span>{{ i18n "pages.inbounds.stream.finalmask.udpHopLinkDesc" }}</span>
+                        </template>
+                        {{ i18n "pages.inbounds.stream.finalmask.udpHopPorts" }} <a-icon type="question-circle"></a-icon>
+                    </a-tooltip>
+                </template>
+                <a-input v-model.trim="inbound.stream.finalmask.quicParams.udpHopPorts" placeholder="20000-50000" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.udpHopInterval" }}'>
+                <a-input v-model.trim="inbound.stream.finalmask.quicParams.udpHopInterval" placeholder="5-10" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.initStreamReceive" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.initStreamReceiveWindow" :min="0" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.maxStreamReceive" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.maxStreamReceiveWindow" :min="0" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.initConnReceive" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.initConnectionReceiveWindow" :min="0" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.maxConnReceive" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.maxConnectionReceiveWindow" :min="0" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.maxIdleTimeout" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.maxIdleTimeout" :min="0" :max="120" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.keepAlivePeriod" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.keepAlivePeriod" :min="0" :max="60" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.outbounds.disablePathMTU" }}'>
+                <a-switch v-model="inbound.stream.finalmask.quicParams.disablePathMTUDiscovery"></a-switch>
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.maxIncomingStreams" }}'>
+                <a-input-number v-model.number="inbound.stream.finalmask.quicParams.maxIncomingStreams" :min="0" />
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.brutalDisableLossCompensation" }}'>
+                <a-switch v-model="inbound.stream.finalmask.quicParams.brutalDisableLossCompensation"></a-switch>
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.disableChromeParrot" }}'>
+                <a-switch v-model="inbound.stream.finalmask.quicParams.disableChromeParrot"></a-switch>
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.disableGSO" }}'>
+                <a-switch v-model="inbound.stream.finalmask.quicParams.disableGSO"></a-switch>
+            </a-form-item>
+            <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.disableStatelessReset" }}'>
+                <a-switch v-model="inbound.stream.finalmask.quicParams.disableStatelessReset"></a-switch>
+            </a-form-item>
+        </template>
+    </template>
+</a-form>
+{{end}}

@@ -1,11 +1,6 @@
-{{define "form/vless"}}
-<a-collapse activeKey="0" v-for="(client, index) in inbound.settings.vlesses.slice(0,1)" v-if="!isEdit">
-  <a-collapse-panel header='{{ i18n "pages.inbounds.client" }}'>
-    {{template "form/client"}}
-  </a-collapse-panel>
-</a-collapse>
-<a-collapse v-else>
-  <a-collapse-panel :header="'{{ i18n "pages.client.clientCount"}} : ' + inbound.settings.vlesses.length">
+{{ define "form/vless" }}
+<a-collapse v-if="isEdit && inbound.settings.vlesses && inbound.settings.vlesses.length > 0">
+  <a-collapse-panel :header="'{{ i18n "pages.client.clientCount" }} : ' + inbound.settings.vlesses.length">
     <table width="100%">
       <tr class="client-table-header">
         <th>{{ i18n "pages.inbounds.email" }}</th>
@@ -22,14 +17,15 @@
     <a-form :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
         <a-form-item label="Authentication">
             <a-select v-model="inbound.settings.selectedAuth" @change="getNewVlessEnc" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option :value="undefined">None</a-select-option>
                 <a-select-option value="X25519, not Post-Quantum">X25519 (not Post-Quantum)</a-select-option>
                 <a-select-option value="ML-KEM-768, Post-Quantum">ML-KEM-768 (Post-Quantum)</a-select-option>
             </a-select>
         </a-form-item>
-        <a-form-item label="decryption">
+        <a-form-item label="Decryption">
             <a-input v-model.trim="inbound.settings.decryption"></a-input>
         </a-form-item>
-        <a-form-item label="encryption">
+        <a-form-item label='{{ i18n "encryption" }}'>
             <a-input v-model="inbound.settings.encryption"></a-input>
         </a-form-item>
         <a-form-item label=" ">
