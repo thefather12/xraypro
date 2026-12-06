@@ -38,12 +38,14 @@ var (
 	show          bool
 	getCert       bool
 	remove_secret bool
+	factoryReset  bool
 )
 
 func init() {
 	rootCmd.AddCommand(settingCmd)
 
 	settingCmd.Flags().BoolVar(&reset, "reset", false, "Reset all settings")
+	settingCmd.Flags().BoolVar(&factoryReset, "factory-reset", false, "Factory reset: clear inbounds, clients, staff, and restore default settings & admin user")
 	settingCmd.Flags().BoolVar(&show, "show", false, "Display current settings")
 	settingCmd.Flags().BoolVar(&remove_secret, "remove_secret", false, "Remove secret key")
 	settingCmd.Flags().IntVar(&port, "port", 0, "Set panel port number")
@@ -61,7 +63,10 @@ func init() {
 	settingCmd.Flags().BoolVar(&enabletgbot, "enabletgbot", false, "Enable notifications via Telegram bot")
 
 	settingCmd.Run = func(cmd *cobra.Command, args []string) {
-		if reset {
+		defer func() { _ = database.CloseDB() }()
+		if factoryReset {
+			FactoryReset()
+		} else if reset {
 			ResetSetting()
 		} else {
 			UpdateSetting(port, username, password, webBasePath, listenIP)
@@ -87,6 +92,30 @@ func init() {
 	}
 }
 
+func FactoryReset() {
+	if err := ensureDBInitialized(); err != nil {
+		fmt.Println("Failed to initialize database:", err)
+		return
+	}
+
+	settingService := service.SettingService{}
+	err := settingService.FactoryReset()
+	if err != nil {
+		fmt.Println("Failed to perform factory reset:", err)
+		return
+	}
+
+	serverService := service.ServerService{}
+	_ = serverService.RestartXrayService()
+
+	fmt.Println("Panel has been successfully reset to factory settings.")
+	fmt.Println("Default login credentials:")
+	fmt.Println("  Username: admin")
+	fmt.Println("  Password: admin")
+	fmt.Println("  Port: 2053")
+	fmt.Println("  WebBasePath: /")
+}
+
 func ResetSetting() {
 	err := database.InitDB(config.GetDBPath())
 	if err != nil {
@@ -105,6 +134,10 @@ func ResetSetting() {
 
 func ShowSetting(show bool) {
 	if show {
+		if err := ensureDBInitialized(); err != nil {
+			fmt.Println("Failed to initialize database:", err)
+			return
+		}
 		settingService := service.SettingService{}
 		port, err := settingService.GetPort()
 		if err != nil {
@@ -131,7 +164,7 @@ func ShowSetting(show bool) {
 			fmt.Println("get current user info failed, error info:", err)
 		}
 
-		if userModel.Username == "" || userModel.Password == "" {
+		if userModel == nil || userModel.Username == "" || userModel.Password == "" {
 			fmt.Println("current username or password is empty")
 		}
 
@@ -142,9 +175,7 @@ func ShowSetting(show bool) {
 			fmt.Println("Panel is secure with SSL")
 		}
 
-		hasDefaultCredential := func() bool {
-			return userModel.Username == "admin" && crypto.CheckPasswordHash(userModel.Password, "admin")
-		}()
+		hasDefaultCredential := userModel != nil && userModel.Username == "admin" && crypto.CheckPasswordHash(userModel.Password, "admin")
 
 		fmt.Println("hasDefaultCredential:", hasDefaultCredential)
 		fmt.Println("port:", port)
@@ -153,6 +184,10 @@ func ShowSetting(show bool) {
 }
 
 func UpdateTgbotEnableSts(status bool) {
+	if err := ensureDBInitialized(); err != nil {
+		fmt.Println(err)
+		return
+	}
 	settingService := service.SettingService{}
 	currentTgSts, err := settingService.GetTgbotEnabled()
 	if err != nil {
@@ -250,13 +285,17 @@ func UpdateSetting(port int, username string, password string, webBasePath strin
 		if err != nil {
 			fmt.Println("Failed to set listen IP:", err)
 		} else {
-			fmt.Printf("listen %v set successfully", listenIP)
+			fmt.Printf("listen %v set successfully\n", listenIP)
 		}
 	}
 }
 
 func GetCertificate(getCert bool) {
 	if getCert {
+		if err := ensureDBInitialized(); err != nil {
+			fmt.Println("Failed to initialize database:", err)
+			return
+		}
 		settingService := service.SettingService{}
 		certFile, err := settingService.GetCertFile()
 		if err != nil {
@@ -274,6 +313,10 @@ func GetCertificate(getCert bool) {
 
 func GetListenIP(getListen bool) {
 	if getListen {
+		if err := ensureDBInitialized(); err != nil {
+			log.Printf("Failed to initialize database: %v", err)
+			return
+		}
 
 		settingService := service.SettingService{}
 		ListenIP, err := settingService.GetListen()
@@ -287,6 +330,10 @@ func GetListenIP(getListen bool) {
 }
 
 func RemoveSecret() {
+	if err := ensureDBInitialized(); err != nil {
+		fmt.Println("Failed to initialize database:", err)
+		return
+	}
 	userService := service.UserService{}
 
 	secretExists, err := userService.CheckSecretExistence()
