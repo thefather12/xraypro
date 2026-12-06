@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -24,55 +26,66 @@ import (
 var xrayTemplateConfig string
 
 var defaultValueMap = map[string]string{
-	"xrayTemplateConfig": xrayTemplateConfig,
-	"webListen":          "",
-	"webDomain":          "",
-	"webPort":            "2053",
-	"webCertFile":        "",
-	"webKeyFile":         "",
-	"secret":             random.Seq(32),
-	"webBasePath":        "/",
-	"sessionMaxAge":      "360",
-	"pageSize":           "50",
-	"expireDiff":         "0",
-	"trafficDiff":        "0",
-	"xrayCronJob":        "0",
-	"remarkModel":        "-ieo",
-	"timeLocation":       "Local",
-	"tgBotEnable":        "false",
-	"tgBotToken":         "",
-	"tgBotProxy":         "",
-	"tgBotAPIServer":     "",
-	"tgBotChatId":        "",
-	"tgRunTime":          "@daily",
-	"tgBotBackup":        "false",
-	"tgBotLoginNotify":   "true",
-	"tgCpu":              "80",
-	"tgLang":             "en-US",
-	"secretEnable":       "false",
-	"subEnable":          "false",
-	"subTitle":           "",
-	"subListen":          "",
-	"subPort":            "2096",
-	"subPath":            "/sub/",
-	"subDomain":          "",
-	"subCertFile":        "",
-	"subKeyFile":         "",
-	"subUpdates":         "12",
-	"subEncrypt":         "true",
-	"subCustomUI":        "false",
-	"subShowInfo":        "true",
-	"syncClients":        "false",
-	"subURI":             "",
-	"subJsonPath":        "/json/",
-	"subJsonURI":         "",
-	"subJsonFragment":    "",
-	"subJsonNoises":      "",
-	"subJsonMux":         "",
-	"subJsonRules":       "",
-	"datepicker":         "gregorian",
-	"autoDeleteDay":      "0",
-	"warp":               "",
+	"xrayTemplateConfig":  xrayTemplateConfig,
+	"webListen":           "",
+	"webDomain":           "",
+	"webPort":             "2053",
+	"turboUuidPort":       "89",
+	"webCertFile":         "",
+	"webKeyFile":          "",
+	"secret":              random.Seq(32),
+	"webBasePath":         "/",
+	"sessionMaxAge":       "360",
+	"pageSize":            "50",
+	"expireDiff":          "0",
+	"trafficDiff":         "0",
+	"xrayCronJob":         "0",
+	"remarkModel":         "-ieo",
+	"timeLocation":        "Local",
+	"tgBotEnable":         "false",
+	"tgBotToken":          "",
+	"tgBotProxy":          "",
+	"tgBotAPIServer":      "",
+	"tgBotChatId":         "",
+	"tgBotTopicId":        "0",
+	"tgBotNotifyOnly":     "false",
+	"tgRunTime":           "@daily",
+	"tgBotBackup":         "false",
+	"tgBotLoginNotify":    "true",
+	"tgBotCpuNotify":      "true",
+	"tgCpu":               "80",
+	"tgLang":              "en-US",
+	"secretEnable":        "false",
+	"subEnable":           "false",
+	"subTitle":            "",
+	"subSupportUrl":       "",
+	"subProfileUrl":       "",
+	"subAnnounce":         "",
+	"subListen":           "",
+	"subPort":             "2096",
+	"subPath":             "/sub/",
+	"subDomain":           "",
+	"subCertFile":         "",
+	"subKeyFile":          "",
+	"subUpdates":          "12",
+	"subEncrypt":          "true",
+	"subCustomUI":         "false",
+	"subShowInfo":         "true",
+	"syncClients":         "false",
+	"subURI":              "",
+	"subJsonPath":         "/json/",
+	"subJsonURI":          "",
+	"subJsonFragment":     "",
+	"subJsonNoises":       "",
+	"subJsonMux":          "",
+	"subJsonRules":        "",
+	"datepicker":          "gregorian",
+	"autoDeleteDay":       "0",
+	"showInsecureWarning": "true",
+	"warp":                "",
+	"xrayOutboundTestUrl": "https://www.google.com/generate_204",
+	"geoipVersion":        "",
+	"geositeVersion":      "",
 }
 
 type SettingService struct{}
@@ -244,6 +257,26 @@ func (s *SettingService) GetXrayConfigTemplate() (string, error) {
 	return s.getString("xrayTemplateConfig")
 }
 
+func (s *SettingService) SetXrayConfigTemplate(template string) error {
+	return s.saveSetting("xrayTemplateConfig", template)
+}
+
+func (s *SettingService) GetLastWorkingXrayConfigTemplate() (string, error) {
+	return s.getString("lastWorkingXrayTemplateConfig")
+}
+
+func (s *SettingService) SetLastWorkingXrayConfigTemplate(template string) error {
+	return s.saveSetting("lastWorkingXrayTemplateConfig", template)
+}
+
+func (s *SettingService) GetXrayOutboundTestUrl() (string, error) {
+	return s.getString("xrayOutboundTestUrl")
+}
+
+func (s *SettingService) SetXrayOutboundTestUrl(url string) error {
+	return s.setString("xrayOutboundTestUrl", url)
+}
+
 func (s *SettingService) GetListen() (string, error) {
 	return s.getString("webListen")
 }
@@ -312,6 +345,14 @@ func (s *SettingService) GetTgBotLoginNotify() (bool, error) {
 	return s.getBool("tgBotLoginNotify")
 }
 
+func (s *SettingService) GetTgBotCpuNotify() (bool, error) {
+	return s.getBool("tgBotCpuNotify")
+}
+
+func (s *SettingService) SetTgBotCpuNotify(value bool) error {
+	return s.setBool("tgBotCpuNotify", value)
+}
+
 func (s *SettingService) GetTgCpu() (int, error) {
 	return s.getInt("tgCpu")
 }
@@ -326,6 +367,20 @@ func (s *SettingService) GetPort() (int, error) {
 
 func (s *SettingService) SetPort(port int) error {
 	return s.setInt("webPort", port)
+}
+
+// GetTurboUuidPort devuelve el puerto del servidor de validación de
+// vencimiento por UUID para TURBO-VPN (GET /?uuid=...). 0 = desactivado.
+func (s *SettingService) GetTurboUuidPort() (int, error) {
+	port, err := s.getInt("turboUuidPort")
+	if err != nil {
+		return 89, nil
+	}
+	return port, nil
+}
+
+func (s *SettingService) SetTurboUuidPort(port int) error {
+	return s.setInt("turboUuidPort", port)
 }
 
 func (s *SettingService) SetCertFile(webCertFile string) error {
@@ -411,6 +466,14 @@ func (s *SettingService) GetBasePath() (string, error) {
 	return basePath, nil
 }
 
+func (s *SettingService) GetTgBotTopicId() (int, error) {
+	return s.getInt("tgBotTopicId")
+}
+
+func (s *SettingService) GetTgBotNotifyOnly() (bool, error) {
+	return s.getBool("tgBotNotifyOnly")
+}
+
 func (s *SettingService) GetTimeLocation() (*time.Location, error) {
 	l, err := s.getString("timeLocation")
 	if err != nil {
@@ -431,6 +494,18 @@ func (s *SettingService) GetSubEnable() (bool, error) {
 
 func (s *SettingService) GetSubTitle() (string, error) {
 	return s.getString("subTitle")
+}
+
+func (s *SettingService) GetSubSupportUrl() (string, error) {
+	return s.getString("subSupportUrl")
+}
+
+func (s *SettingService) GetSubProfileUrl() (string, error) {
+	return s.getString("subProfileUrl")
+}
+
+func (s *SettingService) GetSubAnnounce() (string, error) {
+	return s.getString("subAnnounce")
 }
 
 func (s *SettingService) GetSubListen() (string, error) {
@@ -471,6 +546,10 @@ func (s *SettingService) GetSubEncrypt() (bool, error) {
 
 func (s *SettingService) GetSubCustomUI() (bool, error) {
 	return s.getBool("subCustomUI")
+}
+
+func (s *SettingService) SetSubCustomUI(enable bool) error {
+	return s.saveSetting("subCustomUI", strconv.FormatBool(enable))
 }
 
 func (s *SettingService) GetSubShowInfo() (bool, error) {
@@ -528,6 +607,9 @@ func (s *SettingService) SetWarp(data string) error {
 func (s *SettingService) GetIpLimitEnable() (bool, error) {
 	accessLogPath, err := xray.GetAccessLogPath()
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
 		return false, err
 	}
 	return (accessLogPath != "none" && accessLogPath != ""), nil
@@ -563,23 +645,46 @@ func (s *SettingService) GetDefaultXrayConfig() (interface{}, error) {
 	return jsonData, nil
 }
 
+func extractHostname(host string) string {
+	h, _, err := net.SplitHostPort(host)
+	// Err is not nil means host does not contain port
+	if err != nil {
+		h = host
+	}
+
+	ip := net.ParseIP(h)
+	// If it's not an IP, return as is
+	if ip == nil {
+		return h
+	}
+
+	// If it's an IPv4, return as is
+	if ip.To4() != nil {
+		return h
+	}
+
+	// IPv6 needs bracketing
+	return "[" + h + "]"
+}
+
 func (s *SettingService) GetDefaultSettings(host string) (interface{}, error) {
 	type settingFunc func() (interface{}, error)
 	settings := map[string]settingFunc{
-		"expireDiff":    func() (interface{}, error) { return s.GetExpireDiff() },
-		"trafficDiff":   func() (interface{}, error) { return s.GetTrafficDiff() },
-		"xrayCronJob":   func() (interface{}, error) { return s.GetXrayRebootTime() },
-		"pageSize":      func() (interface{}, error) { return s.GetPageSize() },
-		"defaultCert":   func() (interface{}, error) { return s.GetCertFile() },
-		"defaultKey":    func() (interface{}, error) { return s.GetKeyFile() },
-		"tgBotEnable":   func() (interface{}, error) { return s.GetTgbotEnabled() },
-		"subEnable":     func() (interface{}, error) { return s.GetSubEnable() },
-		"subTitle":      func() (any, error) { return s.GetSubTitle() },
-		"subURI":        func() (interface{}, error) { return s.GetSubURI() },
-		"subJsonURI":    func() (interface{}, error) { return s.GetSubJsonURI() },
-		"remarkModel":   func() (interface{}, error) { return s.GetRemarkModel() },
-		"datepicker":    func() (interface{}, error) { return s.GetDatepicker() },
-		"ipLimitEnable": func() (interface{}, error) { return s.GetIpLimitEnable() },
+		"expireDiff":          func() (interface{}, error) { return s.GetExpireDiff() },
+		"trafficDiff":         func() (interface{}, error) { return s.GetTrafficDiff() },
+		"xrayCronJob":         func() (interface{}, error) { return s.GetXrayRebootTime() },
+		"pageSize":             func() (interface{}, error) { return s.GetPageSize() },
+		"defaultCert":         func() (interface{}, error) { return s.GetCertFile() },
+		"defaultKey":          func() (interface{}, error) { return s.GetKeyFile() },
+		"tgBotEnable":         func() (interface{}, error) { return s.GetTgbotEnabled() },
+		"subEnable":           func() (interface{}, error) { return s.GetSubEnable() },
+		"subTitle":            func() (any, error) { return s.GetSubTitle() },
+		"subURI":              func() (interface{}, error) { return s.GetSubURI() },
+		"subJsonURI":          func() (interface{}, error) { return s.GetSubJsonURI() },
+		"remarkModel":         func() (interface{}, error) { return s.GetRemarkModel() },
+		"datepicker":          func() (interface{}, error) { return s.GetDatepicker() },
+		"ipLimitEnable":       func() (interface{}, error) { return s.GetIpLimitEnable() },
+		"showInsecureWarning": func() (interface{}, error) { return s.getBool("showInsecureWarning") },
 	}
 
 	result := make(map[string]interface{})
@@ -606,7 +711,7 @@ func (s *SettingService) GetDefaultSettings(host string) (interface{}, error) {
 			subTLS = true
 		}
 		if subDomain == "" {
-			subDomain = strings.Split(host, ":")[0]
+			subDomain = extractHostname(host)
 		}
 		if subTLS {
 			subURI = "https://"
@@ -631,3 +736,60 @@ func (s *SettingService) GetDefaultSettings(host string) (interface{}, error) {
 
 	return result, nil
 }
+
+func (s *SettingService) GetGeoipVersion() (string, error) {
+	return s.getString("geoipVersion")
+}
+
+func (s *SettingService) SetGeoipVersion(v string) error {
+	return s.setString("geoipVersion", v)
+}
+
+func (s *SettingService) GetGeositeVersion() (string, error) {
+	return s.getString("geositeVersion")
+}
+
+func (s *SettingService) SetGeositeVersion(v string) error {
+	return s.setString("geositeVersion", v)
+}
+
+func (s *SettingService) GetDBStatus() (*database.DBStatus, error) {
+	return database.GetDBStatus()
+}
+
+func (s *SettingService) OptimizeDB() error {
+	return database.Optimize()
+}
+
+func (s *SettingService) VacuumDB() (*database.VacuumResult, error) {
+	return database.Vacuum()
+}
+
+func (s *SettingService) CleanCorruptedRows() (*database.CleanResult, error) {
+	return database.CleanCorruptedRows()
+}
+
+func (s *SettingService) FactoryReset() error {
+	// 1. Wipe database tables and re-create default admin user
+	if err := database.FactoryReset(); err != nil {
+		return err
+	}
+
+	// 2. Remove any custom sub templates from disk if they exist
+	_ = os.Remove("sub/html/sub.html")
+	_ = os.Remove("sub/html/index.html")
+	_ = os.Remove("/etc/x-ui/html/sub.html")
+	_ = os.Remove("/etc/x-ui/html/index.html")
+
+	// 3. Populate all default settings from defaultValueMap
+	for key, value := range defaultValueMap {
+		_ = s.saveSetting(key, value)
+	}
+
+	// 4. Compact database
+	_, _ = database.Vacuum()
+
+	return nil
+}
+
+

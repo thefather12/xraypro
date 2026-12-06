@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
 	"embed"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -14,8 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"x-ui/internal/util/random"
+	wgutil "x-ui/internal/util/wireguard"
+
+	"github.com/google/uuid"
 
 	"x-ui/config"
 	"x-ui/internal/database"
@@ -29,18 +31,20 @@ import (
 	"github.com/mymmrac/telego"
 	th "github.com/mymmrac/telego/telegohandler"
 	tu "github.com/mymmrac/telego/telegoutil"
+	"github.com/skip2/go-qrcode"
 	"github.com/valyala/fasthttp"
 	"github.com/valyala/fasthttp/fasthttpproxy"
 )
 
 var (
-	bot              *telego.Bot
-	botHandler       *th.BotHandler
-	adminIds         []int64
-	isRunning        bool
-	hostname         string
-	hashStorage      *global.HashStorage
-	pendingAddClient = make(map[int64]int)
+	bot                  *telego.Bot
+	botHandler           *th.BotHandler
+	adminIds             []int64
+	isRunning            bool
+	hostname             string
+	hashStorage          *global.HashStorage
+	pendingAddClient     = make(map[int64]int)
+	longPollingCtxCancel context.CancelFunc
 )
 
 type LoginStatus byte
@@ -128,10 +132,22 @@ func (t *Tgbot) Start(i18nFS embed.FS) error {
 		return err
 	}
 
+	// Delete any active webhook and drop pending updates to avoid 409 conflicts
+	// when the panel restarts while a previous polling session is still active.
+	dropTrue := true
+	_ = bot.DeleteWebhook(context.Background(), &telego.DeleteWebhookParams{
+		DropPendingUpdates: dropTrue,
+	})
+
 	// Start receiving Telegram bot messages
+	notifyOnly, _ := t.settingService.GetTgBotNotifyOnly()
 	if !isRunning {
 		logger.Info("Telegram bot receiver started")
-		go t.OnReceive()
+		if !notifyOnly {
+			go t.OnReceive()
+		} else {
+			logger.Info("Telegram bot running in Notify-Only Mode")
+		}
 		isRunning = true
 	}
 
@@ -192,6 +208,10 @@ func (t *Tgbot) Stop() {
 	if botHandler != nil {
 		botHandler.Stop()
 	}
+	if longPollingCtxCancel != nil {
+		longPollingCtxCancel()
+		longPollingCtxCancel = nil
+	}
 	logger.Info("Stop Telegram receiver ...")
 	isRunning = false
 	adminIds = nil
@@ -224,7 +244,29 @@ func (t *Tgbot) OnReceive() {
 		Timeout: 10,
 	}
 
-	updates, _ := bot.UpdatesViaLongPolling(context.Background(), &params)
+	ctx, cancel := context.WithCancel(context.Background())
+	longPollingCtxCancel = cancel
+
+	var updates <-chan telego.Update
+	var err error
+	for {
+		updates, err = bot.UpdatesViaLongPolling(ctx, &params)
+		if err == nil {
+			break
+		}
+		// Another instance may still be polling — wait for its timeout to expire then retry
+		if strings.Contains(err.Error(), "409") || strings.Contains(err.Error(), "Conflict") || strings.Contains(err.Error(), "terminated") {
+			logger.Warning("Telegram bot conflict detected, retrying in 15 seconds...")
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(15 * time.Second):
+			}
+			continue
+		}
+		logger.Error("Failed to start long polling:", err)
+		return
+	}
 
 	botHandler, _ = th.NewBotHandler(bot, updates)
 
@@ -252,8 +294,9 @@ func (t *Tgbot) OnReceive() {
 			limitGb, _ := strconv.Atoi(parts[2])
 
 			inbound, err := t.inboundService.GetInbound(inboundId)
-			if err != nil {
+			if err != nil || !inbound.CanAddClient() {
 				t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.answers.addClientFailed"))
+				delete(pendingAddClient, chatId)
 				return nil
 			}
 
@@ -270,13 +313,72 @@ func (t *Tgbot) OnReceive() {
 				Reset:      0,
 			}
 
-			if inbound.Protocol == "shadowsocks" {
-				bytes := make([]byte, 32)
-				rand.Read(bytes)
-				client.Password = base64.StdEncoding.EncodeToString(bytes)
-			} else if inbound.Protocol == "trojan" {
+			switch inbound.Protocol {
+			case model.Shadowsocks:
+				var settings map[string]interface{}
+				json.Unmarshal([]byte(inbound.Settings), &settings)
+				m, _ := settings["method"].(string)
+				var key string
+				if length := xray.Shadowsocks2022KeyLength(m); length > 0 {
+					key = xray.NewShadowsocks2022Key(length)
+				} else {
+					key = random.Seq(16)
+				}
+				client.Password = key
+				client.SSPassword = key
+			case model.Trojan:
 				client.Password = random.Seq(10)
-			} else {
+			case model.Hysteria:
+				client.Password = random.Seq(10)
+				client.Auth = client.Password
+			case model.Masque:
+				client.Password = random.Seq(16)
+				client.MasquePass = client.Password
+				client.Pass = client.Password
+			case model.WireGuard:
+				existing, _ := t.inboundService.GetClients(inbound)
+				newClients := []model.Client{*client}
+				if err := defaultWireguardClients(inbound.Settings, existing, newClients, nil, nil); err == nil {
+					*client = newClients[0]
+				} else {
+					priv, pub, err := wgutil.GenerateWireguardKeypair()
+					if err == nil {
+						client.PrivateKey = priv
+						client.PublicKey = pub
+					}
+				}
+				if client.ID == "" {
+					if client.PublicKey != "" {
+						client.ID = client.PublicKey
+					} else {
+						client.ID = uuid.New().String()
+					}
+				}
+			case model.AmneziaWG:
+				existing, _ := t.inboundService.GetClients(inbound)
+				newClients := []model.Client{*client}
+				if err := defaultAmneziaWGClients(inbound.Settings, existing, newClients, nil, nil); err == nil {
+					*client = newClients[0]
+				} else {
+					priv, pub, err := wgutil.GenerateWireguardKeypair()
+					if err == nil {
+						client.PrivateKey = priv
+						client.PublicKey = pub
+					}
+				}
+				if client.ID == "" {
+					if client.PublicKey != "" {
+						client.ID = client.PublicKey
+					} else {
+						client.ID = uuid.New().String()
+					}
+				}
+			case model.MTProto:
+				secret := model.EnsureMtprotoSecret("", "")
+				client.Secret = secret
+				client.Password = secret
+				client.ID = secret
+			default:
 				client.ID = uuid.New().String()
 			}
 
@@ -365,6 +467,28 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		} else {
 			msg += t.I18nBot("tgbot.commands.usage")
 		}
+	case "config":
+		onlyMessage = true
+		if len(commandArgs) > 0 {
+			if isAdmin {
+				t.sendClientConfigs(chatId, commandArgs[0])
+			} else {
+				t.sendClientConfigsByTgUser(chatId, int64(message.From.ID), commandArgs[0])
+			}
+		} else {
+			msg += t.I18nBot("tgbot.commands.config")
+		}
+	case "qrcode":
+		onlyMessage = true
+		if len(commandArgs) > 0 {
+			if isAdmin {
+				t.sendClientQRCodes(chatId, commandArgs[0])
+			} else {
+				t.sendClientQRCodesByTgUser(chatId, int64(message.From.ID), commandArgs[0])
+			}
+		} else {
+			msg += t.I18nBot("tgbot.commands.qrcode")
+		}
 	case "inbound":
 		onlyMessage = true
 		if isAdmin && len(commandArgs) > 0 {
@@ -375,23 +499,40 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 	case "restart":
 		onlyMessage = true
 		if isAdmin {
-			if len(commandArgs) == 0 {
-				msg += t.I18nBot("tgbot.commands.restartUsage")
-			} else if strings.ToLower(commandArgs[0]) == "force" {
-				if t.xrayService.IsXrayRunning() {
-					err := t.xrayService.RestartXray(true)
-					if err != nil {
-						msg += t.I18nBot("tgbot.commands.restartFailed", "Error=="+err.Error())
-					} else {
-						msg += t.I18nBot("tgbot.commands.restartSuccess")
-					}
+			force := len(commandArgs) > 0 && strings.ToLower(commandArgs[0]) == "force"
+			if t.xrayService.IsXrayRunning() {
+				err := t.xrayService.RestartXray(force)
+				if err != nil {
+					msg += t.I18nBot("tgbot.commands.restartFailed", "Error=="+err.Error())
 				} else {
-					msg += t.I18nBot("tgbot.commands.xrayNotRunning")
+					msg += t.I18nBot("tgbot.commands.restartSuccess")
 				}
 			} else {
-				handleUnknownCommand()
-				msg += t.I18nBot("tgbot.commands.restartUsage")
+				msg += t.I18nBot("tgbot.commands.xrayNotRunning")
 			}
+		} else {
+			handleUnknownCommand()
+		}
+	case "rollback":
+		onlyMessage = true
+		if isAdmin {
+			if !t.xrayService.HasLastWorkingConfig() {
+				msg += "❗ " + t.I18nBot("pages.server.rollbackFailed") + ": no backup exists."
+			} else {
+				err := t.xrayService.RollbackToLastWorkingConfig()
+				if err != nil {
+					msg += "❗ " + t.I18nBot("pages.server.rollbackFailed") + ": " + err.Error()
+				} else {
+					msg += "✅ " + t.I18nBot("pages.server.rollbackSuccess")
+				}
+			}
+		} else {
+			handleUnknownCommand()
+		}
+	case "backup":
+		onlyMessage = true
+		if isAdmin {
+			t.sendBackup(chatId)
 		} else {
 			handleUnknownCommand()
 		}
@@ -431,6 +572,12 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			case "client_get_usage":
 				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.email", "Email=="+email))
 				t.searchClient(chatId, email)
+			case "client_get_configs":
+				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.getClientConfigs", "Email=="+email))
+				t.sendClientConfigs(chatId, email)
+			case "client_get_qrcode":
+				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.getClientQRCodes", "Email=="+email))
+				t.sendClientQRCodes(chatId, email)
 			case "client_refresh":
 				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.clientRefreshSuccess", "Email=="+email))
 				t.searchClient(chatId, email, callbackQuery.Message.GetMessageID())
@@ -907,8 +1054,37 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					return
 				}
 				t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.answers.chooseClient", "Inbound=="+inbound.Remark), clients)
+			case "get_clients_page":
+				if len(dataArray) < 3 {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
+					return
+				}
+				inboundIdInt, err := strconv.Atoi(dataArray[1])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, err.Error())
+					return
+				}
+				pageNum, err := strconv.Atoi(dataArray[2])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, err.Error())
+					return
+				}
+				clients, err := t.getInboundClients(inboundIdInt, pageNum)
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, err.Error())
+					return
+				}
+				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.successfulOperation"))
+				t.editMessageCallbackTgBot(chatId, callbackQuery.Message.GetMessageID(), clients)
+			case "noop":
+				t.sendCallbackAnswerTgBot(callbackQuery.ID, "")
 			case "add_client":
 				inboundId, _ := strconv.Atoi(dataArray[1])
+				inbound, err := t.inboundService.GetInbound(inboundId)
+				if err != nil || !inbound.CanAddClient() {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, "This inbound type does not support adding clients")
+					return
+				}
 				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.addClient"))
 				t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.messages.enterClientInfo"))
 				pendingAddClient[chatId] = inboundId
@@ -916,7 +1092,7 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			}
 			return
 		} else {
-			switch callbackQuery.Data {
+			switch decodedQuery {
 			case "get_inbounds":
 				inbounds, err := t.getInbounds()
 				if err != nil {
@@ -926,6 +1102,56 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				}
 				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.buttons.allClients"))
 				t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.answers.chooseInbound"), inbounds)
+			case "admin_cancel":
+				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.cancel"))
+				t.SendAnswer(chatId, t.I18nBot("tgbot.commands.pleaseChoose"), true)
+			case "restart_xray":
+				inlineKeyboard := tu.InlineKeyboard(
+					tu.InlineKeyboardRow(
+						tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.cancel")).WithCallbackData(t.encodeQuery("admin_cancel")),
+						tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.confirmRestart")).WithCallbackData(t.encodeQuery("restart_xray_c")),
+					),
+				)
+				t.editMessageCallbackTgBot(chatId, callbackQuery.Message.GetMessageID(), inlineKeyboard)
+			case "restart_xray_c":
+				if t.xrayService.IsXrayRunning() {
+					err := t.xrayService.RestartXray(true)
+					if err != nil {
+						t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.commands.restartFailed", "Error=="+err.Error()))
+						t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.commands.restartFailed", "Error=="+err.Error()))
+					} else {
+						t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.commands.restartSuccess"))
+						t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.commands.restartSuccess"))
+					}
+				} else {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.commands.xrayNotRunning"))
+					t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.commands.xrayNotRunning"))
+				}
+			case "rollback_xray":
+				if !t.xrayService.HasLastWorkingConfig() {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("pages.server.rollbackFailed")+": no backup exists.")
+					return
+				}
+				inlineKeyboard := tu.InlineKeyboard(
+					tu.InlineKeyboardRow(
+						tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.cancel")).WithCallbackData(t.encodeQuery("admin_cancel")),
+						tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.confirmRollback")).WithCallbackData(t.encodeQuery("rollback_xray_c")),
+					),
+				)
+				t.editMessageCallbackTgBot(chatId, callbackQuery.Message.GetMessageID(), inlineKeyboard)
+			case "rollback_xray_c":
+				if !t.xrayService.HasLastWorkingConfig() {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("pages.server.rollbackFailed")+": no backup exists.")
+					return
+				}
+				err := t.xrayService.RollbackToLastWorkingConfig()
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("pages.server.rollbackFailed"))
+					t.SendMsgToTgbot(chatId, t.I18nBot("pages.server.rollbackFailed")+": "+err.Error())
+				} else {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("pages.server.rollbackSuccess"))
+					t.SendMsgToTgbot(chatId, t.I18nBot("pages.server.rollbackSuccess"))
+				}
 			}
 
 		}
@@ -996,7 +1222,10 @@ func (t *Tgbot) SendAnswer(chatId int64, msg string, isAdmin bool) {
 			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.onlines")).WithCallbackData(t.encodeQuery("onlines")),
 			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.allClients")).WithCallbackData(t.encodeQuery("get_inbounds")),
 		),
-		// TODOOOOOOOOOOOOOO: Add restart button here.
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.restartXray")).WithCallbackData(t.encodeQuery("restart_xray")),
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.rollbackConfig")).WithCallbackData(t.encodeQuery("rollback_xray")),
+		),
 	)
 	numericKeyboardClient := tu.InlineKeyboard(
 		tu.InlineKeyboardRow(
@@ -1046,11 +1275,15 @@ func (t *Tgbot) SendMsgToTgbot(chatId int64, msg string, replyMarkup ...telego.R
 	} else {
 		allMessages = append(allMessages, msg)
 	}
+	topicId, _ := t.settingService.GetTgBotTopicId()
 	for n, message := range allMessages {
 		params := telego.SendMessageParams{
 			ChatID:    tu.ID(chatId),
 			Text:      message,
 			ParseMode: "HTML",
+		}
+		if topicId > 0 {
+			params.MessageThreadID = topicId
 		}
 		// only add replyMarkup to last message
 		if len(replyMarkup) > 0 && n == (len(allMessages)-1) {
@@ -1141,7 +1374,10 @@ func (t *Tgbot) prepareServerUsageInfo() string {
 
 	// get latest status of server
 	t.lastStatus = t.serverService.GetStatus(t.lastStatus)
-	onlines := p.GetOnlineClients()
+	var onlines []string
+	if p != nil && p.IsRunning() {
+		onlines = p.GetOnlineClients()
+	}
 
 	info += t.I18nBot("tgbot.messages.hostname", "Hostname=="+hostname)
 	info += t.I18nBot("tgbot.messages.version", "Version=="+config.GetVersion())
@@ -1185,7 +1421,7 @@ func (t *Tgbot) prepareServerUsageInfo() string {
 	return info
 }
 
-func (t *Tgbot) UserLoginNotify(username string, password string, ip string, time string, status LoginStatus) {
+func (t *Tgbot) UserLoginNotify(username string, ip string, time string, status LoginStatus) {
 	if !t.IsRunning() {
 		return
 	}
@@ -1207,7 +1443,6 @@ func (t *Tgbot) UserLoginNotify(username string, password string, ip string, tim
 	} else if status == LoginFail {
 		msg += t.I18nBot("tgbot.messages.loginFailed")
 		msg += t.I18nBot("tgbot.messages.hostname", "Hostname=="+hostname)
-		msg += t.I18nBot("tgbot.messages.password", "Password=="+password)
 	}
 	msg += t.I18nBot("tgbot.messages.username", "Username=="+username)
 	msg += t.I18nBot("tgbot.messages.ip", "IP=="+ip)
@@ -1273,35 +1508,65 @@ func (t *Tgbot) getInbounds() (*telego.InlineKeyboardMarkup, error) {
 	return keyboard, nil
 }
 
-func (t *Tgbot) getInboundClients(id int) (*telego.InlineKeyboardMarkup, error) {
+func (t *Tgbot) getInboundClients(id int, page ...int) (*telego.InlineKeyboardMarkup, error) {
+	const pageSize = 30
+	currentPage := 0
+	if len(page) > 0 {
+		currentPage = page[0]
+	}
+
 	inbound, err := t.inboundService.GetInbound(id)
 	if err != nil {
 		logger.Warning("getIboundClients run failed:", err)
 		return nil, errors.New(t.I18nBot("tgbot.answers.getInboundsFailed"))
 	}
 	clients, err := t.inboundService.GetClients(inbound)
-	var buttons []telego.InlineKeyboardButton
-
 	if err != nil {
 		logger.Warning("GetInboundClients run failed:", err)
 		return nil, errors.New(t.I18nBot("tgbot.answers.getInboundsFailed"))
-	} else {
-		if len(clients) > 0 {
-			for _, client := range clients {
-				buttons = append(buttons, tu.InlineKeyboardButton(client.Email).WithCallbackData(t.encodeQuery("client_get_usage "+client.Email)))
-			}
-
-		}
-		buttons = append(buttons, tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.addClient")).WithCallbackData(t.encodeQuery("add_client "+strconv.Itoa(id))))
-
 	}
-	cols := 0
+
+	totalClients := len(clients)
+	start := currentPage * pageSize
+	end := start + pageSize
+	if end > totalClients {
+		end = totalClients
+	}
+
+	var buttons []telego.InlineKeyboardButton
+	for _, client := range clients[start:end] {
+		buttons = append(buttons, tu.InlineKeyboardButton(client.Email).WithCallbackData(t.encodeQuery("client_get_usage "+client.Email)))
+	}
+
+	cols := 2
 	if len(buttons) < 6 {
 		cols = 3
-	} else {
-		cols = 2
 	}
 	keyboard := tu.InlineKeyboardGrid(tu.InlineKeyboardCols(cols, buttons...))
+
+	// Add client button
+	if inbound.CanAddClient() {
+		keyboard.InlineKeyboard = append(keyboard.InlineKeyboard,
+			[]telego.InlineKeyboardButton{
+				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.addClient")).WithCallbackData(t.encodeQuery("add_client " + strconv.Itoa(id))),
+			},
+		)
+	}
+
+	// Pagination navigation row (only when needed)
+	if totalClients > pageSize {
+		var navButtons []telego.InlineKeyboardButton
+		if currentPage > 0 {
+			navButtons = append(navButtons, tu.InlineKeyboardButton("⬅️").WithCallbackData(t.encodeQuery(fmt.Sprintf("get_clients_page %d %d", id, currentPage-1))))
+		}
+		navButtons = append(navButtons, tu.InlineKeyboardButton(
+			fmt.Sprintf("%d/%d", currentPage+1, (totalClients+pageSize-1)/pageSize),
+		).WithCallbackData(t.encodeQuery("noop")))
+		if end < totalClients {
+			navButtons = append(navButtons, tu.InlineKeyboardButton("➡️").WithCallbackData(t.encodeQuery(fmt.Sprintf("get_clients_page %d %d", id, currentPage+1))))
+		}
+		keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, navButtons)
+	}
 
 	return keyboard, nil
 }
@@ -1373,7 +1638,7 @@ func (t *Tgbot) clientInfoMsg(
 	}
 
 	status := t.I18nBot("tgbot.offline")
-	if p.IsRunning() {
+	if p != nil && p.IsRunning() {
 		for _, online := range p.GetOnlineClients() {
 			if online == traffic.Email {
 				status = t.I18nBot("tgbot.online")
@@ -1552,6 +1817,10 @@ func (t *Tgbot) searchClient(chatId int64, email string, messageID ...int) {
 	inlineKeyboard := tu.InlineKeyboard(
 		tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.refresh")).WithCallbackData(t.encodeQuery("client_refresh "+email)),
+		),
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.getConfigs")).WithCallbackData(t.encodeQuery("client_get_configs "+email)),
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.getQRCodes")).WithCallbackData(t.encodeQuery("client_get_qrcode "+email)),
 		),
 		tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.resetTraffic")).WithCallbackData(t.encodeQuery("reset_traffic "+email)),
@@ -1792,7 +2061,8 @@ func int64Contains(slice []int64, item int64) bool {
 }
 
 func (t *Tgbot) onlineClients(chatId int64, messageID ...int) {
-	if !p.IsRunning() {
+	if p == nil || !p.IsRunning() {
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.commands.xrayNotRunning"))
 		return
 	}
 
@@ -1829,33 +2099,62 @@ func (t *Tgbot) sendBackup(chatId int64) {
 	output := t.I18nBot("tgbot.messages.backupTime", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
 	t.SendMsgToTgbot(chatId, output)
 
-	// Update by manually trigger a checkpoint operation
-	err := database.Checkpoint()
-	if err != nil {
-		logger.Error("Error in trigger a checkpoint operation: ", err)
-	}
-
-	file, err := os.Open(config.GetDBPath())
-	if err == nil {
-		document := tu.Document(
-			tu.ID(chatId),
-			tu.File(file),
-		)
-		_, err = bot.SendDocument(context.Background(), document)
-		if err != nil {
-			logger.Error("Error in uploading backup: ", err)
+	if database.IsPostgres() {
+		tempExport := fmt.Sprintf("%s.tgbackup.temp", config.GetDBPath())
+		defer func() {
+			_ = os.Remove(tempExport)
+			_ = os.Remove(tempExport + "-wal")
+			_ = os.Remove(tempExport + "-shm")
+		}()
+		if err := database.ExportPostgresToSQLite(tempExport); err != nil {
+			logger.Error("Error exporting PostgreSQL to SQLite for Telegram backup: ", err)
+		} else {
+			file, err := os.Open(tempExport)
+			if err == nil {
+				document := tu.Document(
+					tu.ID(chatId),
+					tu.FileFromReader(file, "x-ui.db"),
+				)
+				_, err = bot.SendDocument(context.Background(), document)
+				file.Close()
+				if err != nil {
+					logger.Error("Error in uploading PostgreSQL backup to Telegram: ", err)
+				}
+			} else {
+				logger.Error("Error opening temp export file for Telegram backup: ", err)
+			}
 		}
 	} else {
-		logger.Error("Error in opening db file for backup: ", err)
+		// Update by manually trigger a checkpoint operation
+		err := database.Checkpoint()
+		if err != nil {
+			logger.Error("Error in trigger a checkpoint operation: ", err)
+		}
+
+		file, err := os.Open(config.GetDBPath())
+		if err == nil {
+			document := tu.Document(
+				tu.ID(chatId),
+				tu.FileFromReader(file, "x-ui.db"),
+			)
+			_, err = bot.SendDocument(context.Background(), document)
+			file.Close()
+			if err != nil {
+				logger.Error("Error in uploading backup: ", err)
+			}
+		} else {
+			logger.Error("Error in opening db file for backup: ", err)
+		}
 	}
 
-	file, err = os.Open(xray.GetConfigPath())
+	file, err := os.Open(xray.GetConfigPath())
 	if err == nil {
 		document := tu.Document(
 			tu.ID(chatId),
 			tu.File(file),
 		)
 		_, err = bot.SendDocument(context.Background(), document)
+		file.Close()
 		if err != nil {
 			logger.Error("Error in uploading config.json: ", err)
 		}
@@ -1947,4 +2246,120 @@ func (t *Tgbot) editMessageTgBot(chatId int64, messageID int, text string, inlin
 	if _, err := bot.EditMessageText(context.Background(), &params); err != nil {
 		logger.Warning(err)
 	}
+}
+
+func (t *Tgbot) getClientConfigLinksByEmail(email string) (string, []string, error) {
+	if linkService := global.GetConfigLinkService(); linkService != nil {
+		return linkService.GetConfigLinksByEmail(email)
+	}
+	if subServer := global.GetSubServer(); subServer != nil {
+		return subServer.GetConfigLinksByEmail(email)
+	}
+	return "", nil, common.NewError("subscription service not available")
+}
+
+func (t *Tgbot) sendClientConfigs(chatId int64, email string) {
+	clientEmail, links, err := t.getClientConfigLinksByEmail(email)
+	if err != nil {
+		logger.Warningf("Failed to get client config links for %s: %v", email, err)
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.answers.getClientConfigsFailed", "Email=="+email))
+		return
+	}
+
+	output := t.I18nBot("tgbot.messages.email", "Email=="+clientEmail)
+	output += t.I18nBot("tgbot.messages.clientConfigs")
+	for _, link := range links {
+		output += "<code>" + link + "</code>\r\n"
+	}
+	t.SendMsgToTgbot(chatId, output)
+
+	// If AmneziaWG configuration links (vpn://) are present, also deliver the .conf document
+	for _, link := range links {
+		if strings.HasPrefix(link, "vpn://") {
+			raw := strings.TrimPrefix(link, "vpn://")
+			if idx := strings.Index(raw, "#"); idx != -1 {
+				raw = raw[:idx]
+			}
+			confBytes, err := base64.RawURLEncoding.DecodeString(raw)
+			if err != nil {
+				confBytes, err = base64.StdEncoding.DecodeString(raw)
+			}
+			if err == nil && len(confBytes) > 0 {
+				doc := tu.Document(
+					tu.ID(chatId),
+					tu.FileFromBytes(confBytes, fmt.Sprintf("%s.conf", clientEmail)),
+				).WithCaption(t.I18nBot("tgbot.messages.email", "Email=="+clientEmail))
+				if _, err := bot.SendDocument(context.Background(), doc); err != nil {
+					logger.Warning("Error sending Telegram conf document:", err)
+				}
+			}
+		}
+	}
+}
+
+func (t *Tgbot) sendClientConfigsByTgUser(chatId int64, tgUserID int64, email string) {
+	traffics, err := t.inboundService.GetClientTrafficTgBot(tgUserID)
+	if err != nil {
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.wentWrong"))
+		return
+	}
+
+	allowed := false
+	for _, traffic := range traffics {
+		if traffic.Email == email {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.noResult"))
+		return
+	}
+	t.sendClientConfigs(chatId, email)
+}
+
+func (t *Tgbot) sendClientQRCodes(chatId int64, email string) {
+	clientEmail, links, err := t.getClientConfigLinksByEmail(email)
+	if err != nil {
+		logger.Warningf("Failed to get client QR codes for %s: %v", email, err)
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.answers.getClientQRCodesFailed", "Email=="+email))
+		return
+	}
+
+	for _, link := range links {
+		pngBytes, err := qrcode.Encode(link, qrcode.Medium, 512)
+		if err != nil {
+			logger.Warning("Error generating QR code:", err)
+		} else {
+			photo := tu.Photo(
+				tu.ID(chatId),
+				tu.FileFromBytes(pngBytes, "qrcode.png"),
+			).WithCaption(t.I18nBot("tgbot.answers.clientQRCode", "Email=="+clientEmail)).WithParseMode("HTML")
+			if _, err := bot.SendPhoto(context.Background(), photo); err != nil {
+				logger.Warning("Error sending Telegram QR code:", err)
+			}
+		}
+		t.SendMsgToTgbot(chatId, "<code>"+link+"</code>")
+	}
+}
+
+func (t *Tgbot) sendClientQRCodesByTgUser(chatId int64, tgUserID int64, email string) {
+	traffics, err := t.inboundService.GetClientTrafficTgBot(tgUserID)
+	if err != nil {
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.wentWrong"))
+		return
+	}
+
+	allowed := false
+	for _, traffic := range traffics {
+		if traffic.Email == email {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.noResult"))
+		return
+	}
+	t.sendClientQRCodes(chatId, email)
 }
