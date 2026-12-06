@@ -3,6 +3,9 @@ class DBInbound {
     constructor(data) {
         this.id = 0;
         this.userId = 0;
+        this.nodeId = 0;
+        this.nodeAddress = "";
+        this.nodeName = "";
         this.up = 0;
         this.down = 0;
         this.total = 0;
@@ -60,9 +63,25 @@ class DBInbound {
         return this.protocol === Protocols.WIREGUARD;
     }
 
+    get isMasque() {
+        return this.protocol === Protocols.MASQUE;
+    }
+
+    get isMtproto() {
+        return this.protocol === Protocols.MTPROTO;
+    }
+
+    get isAmneziaWG() {
+        return this.protocol === Protocols.AMNEZIAWG;
+    }
+
+    get isAmneziawg() {
+        return this.protocol === Protocols.AMNEZIAWG;
+    }
+
     get address() {
-        let address = location.hostname;
-        if (!ObjectUtil.isEmpty(this.listen) && this.listen !== "0.0.0.0") {
+        let address = (this.nodeId > 0 && !ObjectUtil.isEmpty(this.nodeAddress)) ? this.nodeAddress : location.hostname;
+        if (!ObjectUtil.isEmpty(this.listen) && this.listen !== "0.0.0.0" && this.listen !== "::") {
             address = this.listen;
         }
         return address;
@@ -113,7 +132,13 @@ class DBInbound {
             sniffing: sniffing,
             clientStats: this.clientStats,
         };
-        return Inbound.fromJson(config);
+        const inbound = Inbound.fromJson(config);
+        Object.defineProperty(inbound, '_nodeAddress', {
+            value: (this.nodeId > 0 && !ObjectUtil.isEmpty(this.nodeAddress)) ? this.nodeAddress : '',
+            enumerable: false,
+            writable: true,
+        });
+        return inbound;
     }
 
     isMultiUser() {
@@ -121,6 +146,11 @@ class DBInbound {
             case Protocols.VMESS:
             case Protocols.VLESS:
             case Protocols.TROJAN:
+            case Protocols.HYSTERIA:
+            case Protocols.WIREGUARD:
+            case Protocols.MASQUE:
+            case Protocols.MTPROTO:
+            case Protocols.AMNEZIAWG:
                 return true;
             case Protocols.SHADOWSOCKS:
                 return this.toInbound().isSSMultiUser;
@@ -129,12 +159,21 @@ class DBInbound {
         }
     }
 
+    canAddClient() {
+        return this.isMultiUser();
+    }
+
     hasLink() {
         switch (this.protocol) {
             case Protocols.VMESS:
             case Protocols.VLESS:
             case Protocols.TROJAN:
+            case Protocols.HYSTERIA:
             case Protocols.SHADOWSOCKS:
+            case Protocols.WIREGUARD:
+            case Protocols.MASQUE:
+            case Protocols.MTPROTO:
+            case Protocols.AMNEZIAWG:
                 return true;
             default:
                 return false;

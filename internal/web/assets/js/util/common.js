@@ -58,8 +58,8 @@ function formatSecond(second) {
     } else if (second < 3600 * 24) {
         return (second / 3600).toFixed(0) + 'h';
     } else {
-        day = Math.floor(second / 3600 / 24);
-        remain = ((second / 3600) - (day * 24)).toFixed(0);
+        const day = Math.floor(second / 3600 / 24);
+        const remain = ((second / 3600) - (day * 24)).toFixed(0);
         return day + 'd' + (remain > 0 ? ' ' + remain + 'h' : '');
     }
 }
@@ -136,7 +136,7 @@ function clientUsageColor(clientStats, trafficDiff) {
         case !clientStats || clientStats.total == 0:
             return "#7a316f"; // purple
         case clientStats.up + clientStats.down < clientStats.total - trafficDiff:
-            return "#1890ff"; // Green
+            return "var(--ui-primary)";
         case clientStats.up + clientStats.down < clientStats.total:
             return "#f37b24"; // Orange
         default:
@@ -148,17 +148,17 @@ function userExpiryColor(threshold, client, isDark = false) {
     if (!client.enable) {
         return isDark ? '#2c3950' : '#bcbcbc';
     }
-    now = new Date().getTime(),
+    const now = new Date().getTime(),
         expiry = client.expiryTime;
     switch (true) {
         case expiry === null:
             return "#7a316f"; // purple
         case expiry < 0:
-            return "#1890ff"; // Green
+            return "var(--ui-primary)";
         case expiry == 0:
             return "#7a316f"; // purple
         case now < expiry - threshold:
-            return "#1890ff"; // Green
+            return "var(--ui-primary)";
         case now < expiry:
             return "#f37b24"; // Orange
         default:
@@ -192,3 +192,43 @@ function buildURL({host, port, isTLS, base, path}) {
 
     return `${protocol}//${host}${port}${base}${path}`;
 }
+
+// Shared panel RBAC permission evaluator mirroring model.User.HasPermission on the backend.
+const XuiPerms = {
+    parse(user) {
+        if (!user || user.isViewer || user.role === 'viewer') return [];
+        const raw = user.permissions;
+        if (!raw || raw === '*') return ['*'];
+        if (Array.isArray(raw)) return raw;
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+        } catch (e) {}
+        return String(raw).split(',').map(s => s.trim()).filter(Boolean);
+    },
+    has(user, perm) {
+        if (!user) return false;
+        if (user.isAdmin || user.role === 'admin') return true;
+        if (user.isViewer || user.role === 'viewer') {
+            if (perm.startsWith('database:') || perm.startsWith('xray:') || perm.startsWith('geofiles:')) return false;
+            return perm === 'clients:view_links' || perm === 'clients:view_qr' || perm === 'clients:export' ||
+                perm.endsWith(':read') || perm.endsWith(':view') || perm.endsWith(':get');
+        }
+        const perms = this.parse(user);
+        const [reqRes, reqAct] = String(perm).split(':');
+        return perms.some(p => {
+            p = String(p).trim();
+            if (p === '*' || p === perm) return true;
+            if (p.endsWith(':*') && perm.startsWith(p.slice(0, -1))) return true;
+            const [pRes, pAct] = p.split(':');
+            if (pRes && pRes === reqRes) {
+                if ((pAct === 'edit' || pAct === 'update') && (reqAct === 'edit' || reqAct === 'update')) return true;
+                if (pAct === 'write' && ['create', 'edit', 'update', 'delete'].includes(reqAct)) return true;
+            }
+            return false;
+        });
+    },
+    isFullInboundScope(user) {
+        return !!(user && (user.isAdmin || !user.allowedInbounds || user.allowedInbounds === '*'));
+    }
+};

@@ -35,15 +35,21 @@ type AllSetting struct {
 	TgBotProxy       string `json:"tgBotProxy" form:"tgBotProxy"`
 	TgBotAPIServer   string `json:"tgBotAPIServer" form:"tgBotAPIServer"`
 	TgBotChatId      string `json:"tgBotChatId" form:"tgBotChatId"`
+	TgBotTopicId     int    `json:"tgBotTopicId" form:"tgBotTopicId"`
+	TgBotNotifyOnly  bool   `json:"tgBotNotifyOnly" form:"tgBotNotifyOnly"`
 	TgRunTime        string `json:"tgRunTime" form:"tgRunTime"`
 	TgBotBackup      bool   `json:"tgBotBackup" form:"tgBotBackup"`
 	TgBotLoginNotify bool   `json:"tgBotLoginNotify" form:"tgBotLoginNotify"`
+	TgBotCpuNotify   bool   `json:"tgBotCpuNotify" form:"tgBotCpuNotify"`
 	TgCpu            int    `json:"tgCpu" form:"tgCpu"`
 	TgLang           string `json:"tgLang" form:"tgLang"`
 	TimeLocation     string `json:"timeLocation" form:"timeLocation"`
 	SecretEnable     bool   `json:"secretEnable" form:"secretEnable"`
 	SubEnable        bool   `json:"subEnable" form:"subEnable"`
 	SubTitle         string `json:"subTitle" form:"subTitle"`
+	SubSupportUrl    string `json:"subSupportUrl" form:"subSupportUrl"`
+	SubProfileUrl    string `json:"subProfileUrl" form:"subProfileUrl"`
+	SubAnnounce      string `json:"subAnnounce" form:"subAnnounce"`
 	SubListen        string `json:"subListen" form:"subListen"`
 	SubPort          int    `json:"subPort" form:"subPort"`
 	SubPath          string `json:"subPath" form:"subPath"`
@@ -62,7 +68,8 @@ type AllSetting struct {
 	SubJsonNoises    string `json:"subJsonNoises" form:"subJsonNoises"`
 	SubJsonMux       string `json:"subJsonMux" form:"subJsonMux"`
 	SubJsonRules     string `json:"subJsonRules" form:"subJsonRules"`
-	Datepicker       string `json:"datepicker" form:"datepicker"`
+	Datepicker          string `json:"datepicker" form:"datepicker"`
+	ShowInsecureWarning bool   `json:"showInsecureWarning" form:"showInsecureWarning"`
 }
 
 func (s *AllSetting) CheckValid() error {

@@ -1,3 +1,102 @@
+// Global toast notification deduplicator for Vue and Ant Design
+(function() {
+    if (typeof window === 'undefined') return;
+
+    const recentToasts = new Map();
+    const DEDUP_WINDOW_MS = 1500;
+
+    function getMessageKey(type, args) {
+        if (!args || args.length === 0) return '';
+        const first = args[0];
+        if (typeof first === 'string' || typeof first === 'number') {
+            return type + ':::' + String(first).trim();
+        }
+        if (first && typeof first === 'object') {
+            if (first.key) {
+                return type + '::key::' + String(first.key);
+            }
+            if (typeof first.content === 'string' || typeof first.content === 'number') {
+                return (first.type || type) + ':::' + String(first.content).trim();
+            }
+            try {
+                return type + ':::' + JSON.stringify(first);
+            } catch (e) {
+                return '';
+            }
+        }
+        return '';
+    }
+
+    function shouldSuppress(type, args) {
+        const key = getMessageKey(type, args);
+        if (!key) return false;
+        const now = Date.now();
+        const lastTime = recentToasts.get(key) || 0;
+        if (now - lastTime < DEDUP_WINDOW_MS) {
+            return true;
+        }
+        recentToasts.set(key, now);
+        if (recentToasts.size > 80) {
+            for (const [k, t] of recentToasts.entries()) {
+                if (now - t > DEDUP_WINDOW_MS * 2) {
+                    recentToasts.delete(k);
+                }
+            }
+        }
+        return false;
+    }
+
+    function wrapMessageInstance(originalMessage) {
+        if (!originalMessage || originalMessage._deduped) return originalMessage;
+
+        const noopClose = () => {};
+        noopClose.then = (resolve) => {
+            if (typeof resolve === 'function') resolve();
+            return noopClose;
+        };
+
+        const wrapped = function(...args) {
+            if (shouldSuppress('open', args)) return noopClose;
+            return originalMessage.apply(this, args);
+        };
+
+        const methods = ['info', 'success', 'error', 'warning', 'warn', 'loading'];
+        methods.forEach(type => {
+            if (typeof originalMessage[type] === 'function') {
+                wrapped[type] = function(...args) {
+                    if (shouldSuppress(type, args)) return noopClose;
+                    return originalMessage[type].apply(this, args);
+                };
+            }
+        });
+
+        if (typeof originalMessage.open === 'function') {
+            wrapped.open = function(...args) {
+                const first = args[0] || {};
+                const effectiveType = first.type || 'open';
+                if (shouldSuppress(effectiveType, args)) return noopClose;
+                return originalMessage.open.apply(this, args);
+            };
+        }
+
+        for (const prop in originalMessage) {
+            if (!(prop in wrapped)) {
+                wrapped[prop] = originalMessage[prop];
+            }
+        }
+
+        wrapped._deduped = true;
+        return wrapped;
+    }
+
+    if (typeof Vue !== 'undefined' && Vue.prototype && Vue.prototype.$message) {
+        Vue.prototype.$message = wrapMessageInstance(Vue.prototype.$message);
+    }
+    if (window.antd && window.antd.message) {
+        window.antd.message = wrapMessageInstance(window.antd.message);
+    }
+})();
+
 class Msg {
     constructor(success = false, msg = "", obj = null) {
         this.success = success;
@@ -7,7 +106,10 @@ class Msg {
 }
 
 class HttpUtil {
-    static _handleMsg(msg) {
+    static _handleMsg(msg, options = {}) {
+        if (options && options.silenceMsg) {
+            return;
+        }
         if (!(msg instanceof Msg) || msg.msg === "") {
             return;
         }
@@ -33,12 +135,14 @@ class HttpUtil {
         try {
             const resp = await axios.get(url, {params, ...options});
             const msg = this._respToMsg(resp);
-            this._handleMsg(msg);
+            this._handleMsg(msg, options);
             return msg;
         } catch (error) {
             console.error('GET request failed:', error);
-            const errorMsg = new Msg(false, error.response?.data?.message || error.message || 'Request failed');
-            this._handleMsg(errorMsg);
+            const respMsg = error.response?.data?.msg || error.response?.data?.message;
+            const fallbackMsg = error.response?.status === 403 ? 'Access Denied: 403 Forbidden' : (error.message || 'Request failed');
+            const errorMsg = new Msg(false, respMsg || fallbackMsg);
+            this._handleMsg(errorMsg, options);
             return errorMsg;
         }
     }
@@ -47,14 +151,26 @@ class HttpUtil {
         try {
             const resp = await axios.post(url, data, options);
             const msg = this._respToMsg(resp);
-            this._handleMsg(msg);
+            this._handleMsg(msg, options);
             return msg;
         } catch (error) {
             console.error('POST request failed:', error);
-            const errorMsg = new Msg(false, error.response?.data?.message || error.message || 'Request failed');
-            this._handleMsg(errorMsg);
+            const respMsg = error.response?.data?.msg || error.response?.data?.message;
+            const fallbackMsg = error.response?.status === 403 ? 'Access Denied: 403 Forbidden' : (error.message || 'Request failed');
+            const errorMsg = new Msg(false, respMsg || fallbackMsg);
+            this._handleMsg(errorMsg, options);
             return errorMsg;
         }
+    }
+
+    static async postJson(url, data, options = {}) {
+        const payload = (typeof data === 'object' && !(data instanceof FormData)) ? JSON.stringify(data) : data;
+        const opts = Object.assign({}, options, {
+            headers: Object.assign({}, (options && options.headers) || {}, {
+                'Content-Type': 'application/json',
+            }),
+        });
+        return this.post(url, payload, opts);
     }
 
     static async postWithModal(url, data, modal) {
@@ -136,10 +252,53 @@ class RandomUtil {
         });
     }
 
-    static randomShadowsocksPassword() {
-        let array = new Uint8Array(32);
+    static randomTrojanPassword(len = 10) {
+        return RandomUtil.randomSeq(len);
+    }
+
+    static randomShadowsocksPassword(method = '') {
+        const is128 = method && (method.indexOf('128') !== -1);
+        const len = is128 ? 16 : 32;
+        let array = new Uint8Array(len);
         window.crypto.getRandomValues(array);
-        return btoa(String.fromCharCode.apply(null, array));
+        let binary = '';
+        for (let i = 0; i < array.byteLength; i++) {
+            binary += String.fromCharCode(array[i]);
+        }
+        return btoa(binary);
+    }
+
+    static randomHex(len = 32) {
+        let bytes = new Uint8Array(Math.ceil(len / 2));
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, len);
+    }
+
+    static randomMtprotoSecret(domain = 'google.com') {
+        let bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        let hexRandom = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        let hexDomain = Array.from(new TextEncoder().encode(domain)).map(b => b.toString(16).padStart(2, '0')).join('');
+        return 'ee' + hexRandom + hexDomain;
+    }
+
+    static isValidMtprotoSecret(secret) {
+        if (!secret || typeof secret !== 'string') return false;
+        secret = secret.trim();
+        if ((secret.startsWith('ee') || secret.startsWith('dd')) && secret.length >= 34) {
+            return /^[0-9a-fA-F]+$/.test(secret);
+        }
+        if (secret.length === 32 && /^[0-9a-fA-F]+$/.test(secret)) {
+            return true;
+        }
+        if (secret.length >= 22) {
+            try {
+                return window.atob(secret).length >= 16;
+            } catch (e) {
+                return false;
+            }
+        }
+        return false;
     }
 }
 
@@ -478,12 +637,24 @@ class Wireguard {
         return bytes;
     }
 
+    static isValidKey(key) {
+        if (!key || typeof key !== 'string') return false;
+        key = key.trim();
+        try {
+            const bytes = this.keyFromBase64(key);
+            return bytes.length === 32;
+        } catch (e) {
+            return false;
+        }
+    }
+
     static generateKeypair(secretKey = '') {
-        var privateKey = secretKey.length > 0 ? this.keyFromBase64(secretKey) : this.generatePrivateKey();
+        const hasValidSecret = this.isValidKey(secretKey);
+        var privateKey = hasValidSecret ? this.keyFromBase64(secretKey.trim()) : this.generatePrivateKey();
         var publicKey = this.generatePublicKey(privateKey);
         return {
             publicKey: this.keyToBase64(publicKey),
-            privateKey: secretKey.length > 0 ? secretKey : this.keyToBase64(privateKey)
+            privateKey: hasValidSecret ? secretKey.trim() : this.keyToBase64(privateKey)
         };
     }
 }

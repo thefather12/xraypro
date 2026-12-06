@@ -21,12 +21,16 @@ class AllSetting {
         this.tgRunTime = "@daily";
         this.tgBotBackup = false;
         this.tgBotLoginNotify = true;
+        this.tgBotCpuNotify = true;
         this.tgCpu = 80;
         this.tgLang = "en-US";
         this.xrayTemplateConfig = "";
         this.secretEnable = false;
         this.subEnable = false;
         this.subTitle = "";
+        this.subSupportUrl = "";
+        this.subProfileUrl = "";
+        this.subAnnounce = "";
         this.subListen = "";
         this.subPort = 2096;
         this.subPath = "/sub/";
@@ -47,6 +51,7 @@ class AllSetting {
         this.subJsonRules = "";
         this.xrayCronJob = 0;
         this.autoDeleteDay = 0;
+        this.showInsecureWarning = false;
 
         this.timeLocation = "Local";
 

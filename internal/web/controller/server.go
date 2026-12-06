@@ -1,15 +1,27 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
 	"regexp"
+	"runtime"
+	"strings"
+	"sync"
 	"time"
 
+	"x-ui/internal/database/model"
+	"x-ui/internal/logger"
+	"x-ui/internal/sub"
 	"x-ui/internal/web/global"
 	"x-ui/internal/web/service"
+	"x-ui/internal/web/session"
 
 	"github.com/gin-gonic/gin"
+	"github.com/robfig/cron/v3"
 )
 
 var filenameRegex = regexp.MustCompile(`^[a-zA-Z0-9_\-.]+$`)
@@ -20,11 +32,16 @@ type ServerController struct {
 	serverService  service.ServerService
 	settingService service.SettingService
 
+	statusMu          sync.RWMutex
+	statusRefreshMu   sync.Mutex
 	lastStatus        *service.Status
 	lastGetStatusTime time.Time
 
 	lastVersions        []string
 	lastGetVersionsTime time.Time
+
+	lastPanelVersions        []string
+	lastGetPanelVersionsTime time.Time
 }
 
 func NewServerController(g *gin.RouterGroup) *ServerController {
@@ -33,33 +50,71 @@ func NewServerController(g *gin.RouterGroup) *ServerController {
 	}
 	a.initRouter(g)
 	a.startTask()
+	go a.refreshStatus()
 	return a
 }
 
 func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.GET("/status", a.status)
+	g.GET("/getXrayMetrics", a.getXrayMetrics)
 	g.GET("/getXrayVersion", a.getXrayVersion)
 	g.GET("/getConfigJson", a.getConfigJson)
 	g.GET("/getDb", a.getDb)
 	g.GET("/getNewUUID", a.getNewUUID)
 	g.GET("/getNewX25519Cert", a.getNewX25519Cert)
+	g.GET("/getNewCert", a.getNewCert)
 	g.GET("/getNewmldsa65", a.getNewmldsa65)
 	g.GET("/getNewmlkem768", a.getNewmlkem768)
 	g.GET("/getNewVlessEnc", a.getNewVlessEnc)
 
 	g.POST("/stopXrayService", a.stopXrayService)
 	g.POST("/restartXrayService", a.restartXrayService)
+	g.POST("/rollbackXrayConfig", a.rollbackXrayConfig)
+	g.GET("/getRollbackStatus", a.getRollbackStatus)
 	g.POST("/installPanel", a.installPanel)
+	g.POST("/installPanel/:version", a.installPanel)
+	g.GET("/getPanelVersions", a.getPanelVersions)
 	g.POST("/installXray/:version", a.installXray)
+	g.GET("/getGeoVersions", a.getGeoVersions)
+	g.POST("/updateGeoFiles", a.updateGeoFiles)
+	g.POST("/updateGeoFiles/:version", a.updateGeoFiles)
 	g.POST("/logs/:count", a.getLogs)
 	g.POST("/xraylogs/:count", a.getXrayLogs)
 	g.POST("/importDB", a.importDB)
 	g.POST("/getNewEchCert", a.getNewEchCert)
 	g.POST("/setTunnel/:ip/:port/:user/:password", a.setTunnel)
+	g.GET("/getSubTemplates", a.getSubTemplates)
+	g.POST("/applySubTemplate", a.applySubTemplate)
+	g.POST("/resetSubTemplate", a.resetSubTemplate)
+	g.GET("/getSubTemplateContent", a.getSubTemplateContent)
+	g.POST("/saveSubTemplateContent", a.saveSubTemplateContent)
+	g.POST("/previewSubTemplate", a.previewSubTemplate)
+	g.POST("/getMinecraftProfile", a.getMinecraftProfile)
 }
 
 func (a *ServerController) refreshStatus() {
-	a.lastStatus = a.serverService.GetStatus(a.lastStatus)
+	if !a.statusRefreshMu.TryLock() {
+		return
+	}
+	defer a.statusRefreshMu.Unlock()
+
+	a.statusMu.RLock()
+	lastStatus := a.lastStatus
+	a.statusMu.RUnlock()
+
+	status := a.serverService.GetStatus(lastStatus)
+	a.statusMu.Lock()
+	a.lastStatus = status
+	a.statusMu.Unlock()
+}
+
+func (a *ServerController) getNewCert(c *gin.Context) {
+	cert, err := a.serverService.GetNewCert()
+	if err != nil {
+		jsonMsg(c, "Error generating self-signed certificate", err)
+		return
+	}
+	jsonObj(c, cert, nil)
 }
 
 func (a *ServerController) getNewmldsa65(c *gin.Context) {
@@ -74,19 +129,46 @@ func (a *ServerController) getNewmldsa65(c *gin.Context) {
 func (a *ServerController) startTask() {
 	webServer := global.GetWebServer()
 	c := webServer.GetCron()
-	c.AddFunc("@every 2s", func() {
+	statusJob := cron.SkipIfStillRunning(cron.DefaultLogger)(cron.FuncJob(func() {
+		a.statusMu.RLock()
+		lastGetStatusTime := a.lastGetStatusTime
+		a.statusMu.RUnlock()
 		now := time.Now()
-		if now.Sub(a.lastGetStatusTime) > time.Minute*3 {
+		if now.Sub(lastGetStatusTime) > 15*time.Second {
 			return
 		}
 		a.refreshStatus()
-	})
+	}))
+	_, _ = c.AddJob("@every 5s", statusJob)
 }
 
 func (a *ServerController) status(c *gin.Context) {
-	a.lastGetStatusTime = time.Now()
+	a.statusMu.RLock()
+	status := a.lastStatus
+	a.statusMu.RUnlock()
 
-	jsonObj(c, a.lastStatus, nil)
+	// Ensure first dashboard load or return from another page after >15s idle gets live data immediately.
+	if status == nil || time.Since(status.T) > 10*time.Second {
+		a.refreshStatus()
+	}
+
+	a.statusMu.Lock()
+	a.lastGetStatusTime = time.Now()
+	status = a.lastStatus
+	a.statusMu.Unlock()
+	jsonObj(c, status, nil)
+}
+
+func (a *ServerController) getXrayMetrics(c *gin.Context) {
+	if requireLoginUser(c) == nil {
+		return
+	}
+	metrics, err := a.serverService.GetXrayMetrics()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.xray.metrics.fetchError"), err)
+		return
+	}
+	jsonObj(c, metrics, nil)
 }
 
 func (a *ServerController) getXrayVersion(c *gin.Context) {
@@ -109,12 +191,45 @@ func (a *ServerController) getXrayVersion(c *gin.Context) {
 }
 
 func (a *ServerController) installXray(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanXray() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.xrayOpsDenied"))
+		return
+	}
 	version := c.Param("version")
 	err := a.serverService.UpdateXray(version)
 	jsonMsg(c, I18nWeb(c, "install")+" xray", err)
 }
 
+func (a *ServerController) getGeoVersions(c *gin.Context) {
+	versions, err := a.serverService.GetGeoVersions()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "getVersion"), err)
+		return
+	}
+	jsonObj(c, versions, nil)
+}
+
+func (a *ServerController) updateGeoFiles(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanGeo() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.geoOpsDenied"))
+		return
+	}
+	version := c.Param("version")
+	if version == "" {
+		version = c.Query("version")
+	}
+	err := a.serverService.UpdateGeoFiles(version)
+	jsonMsg(c, "update geo files", err)
+}
+
 func (a *ServerController) stopXrayService(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanXray() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.xrayOpsDenied"))
+		return
+	}
 	a.lastGetStatusTime = time.Now()
 	err := a.serverService.StopXrayService()
 	if err != nil {
@@ -125,6 +240,11 @@ func (a *ServerController) stopXrayService(c *gin.Context) {
 }
 
 func (a *ServerController) restartXrayService(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanXray() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.xrayOpsDenied"))
+		return
+	}
 	err := a.serverService.RestartXrayService()
 	if err != nil {
 		jsonMsg(c, "", err)
@@ -133,17 +253,110 @@ func (a *ServerController) restartXrayService(c *gin.Context) {
 	jsonMsg(c, "Xray restarted", err)
 }
 
+func (a *ServerController) rollbackXrayConfig(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanXray() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.xrayOpsDenied"))
+		return
+	}
+	err := a.serverService.RollbackXrayConfig()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.server.rollbackFailed"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.server.rollbackSuccess"), nil)
+}
+
+func (a *ServerController) getRollbackStatus(c *gin.Context) {
+	jsonObj(c, a.serverService.GetXrayRollbackStatus(), nil)
+}
+
+func (a *ServerController) getPanelVersions(c *gin.Context) {
+	now := time.Now()
+	if now.Sub(a.lastGetPanelVersionsTime) <= time.Minute && a.lastPanelVersions != nil {
+		jsonObj(c, a.lastPanelVersions, nil)
+		return
+	}
+
+	versions, err := a.serverService.GetPanelVersions()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "getVersion"), err)
+		return
+	}
+
+	a.lastPanelVersions = versions
+	a.lastGetPanelVersionsTime = time.Now()
+
+	jsonObj(c, versions, nil)
+}
+
 func (a *ServerController) installPanel(c *gin.Context) {
-	a.serverService.UpdatePanel("")
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.IsAdmin() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.adminRequired"))
+		return
+	}
+	version := c.Param("version")
+	if version == "" {
+		version = c.Query("version")
+	}
+	if version == "" {
+		var req struct {
+			Version string `json:"version"`
+		}
+		_ = c.ShouldBindJSON(&req)
+		version = req.Version
+	}
+
+	err := a.serverService.UpdatePanel(version)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.index.installingPanel"), err)
+		return
+	}
+
 	jsonMsg(c, I18nWeb(c, "pages.index.installingPanel"), nil)
+
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		if runtime.GOOS == "linux" {
+			if _, err := exec.LookPath("systemctl"); err == nil {
+				if err := exec.Command("systemctl", "restart", "x-ui").Run(); err == nil {
+					return
+				} else {
+					logger.Warning("systemctl restart failed, trying fallback:", err)
+				}
+			}
+			if _, err := os.Stat("/etc/init.d/x-ui"); err == nil {
+				if err := exec.Command("/etc/init.d/x-ui", "restart").Run(); err == nil {
+					return
+				} else {
+					logger.Warning("/etc/init.d/x-ui restart failed, triggering internal restart:", err)
+				}
+			}
+			if _, err := exec.LookPath("rc-service"); err == nil {
+				if err := exec.Command("rc-service", "x-ui", "restart").Run(); err == nil {
+					return
+				}
+			}
+		}
+		global.TriggerRestart()
+	}()
 }
 
 func (a *ServerController) setTunnel(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.IsAdmin() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.adminRequired"))
+		return
+	}
 	a.serverService.ApplyTunnel(c.Param("ip"), c.Param("port"), c.Param("user"), c.Param("password"))
 	jsonMsg(c, I18nWeb(c, "pages.xray.tunnel.applied"), nil)
 }
 
 func (a *ServerController) getLogs(c *gin.Context) {
+	if requireUserPermission(c, func(u *model.User) bool { return u.HasPermission("logs:read") }, "Permission denied: log read permission required") == nil {
+		return
+	}
 	count := c.Param("count")
 	level := c.PostForm("level")
 	syslog := c.PostForm("syslog")
@@ -152,6 +365,9 @@ func (a *ServerController) getLogs(c *gin.Context) {
 }
 
 func (a *ServerController) getXrayLogs(c *gin.Context) {
+	if requireUserPermission(c, func(u *model.User) bool { return u.HasPermission("logs:read") }, "Permission denied: Xray log read permission required") == nil {
+		return
+	}
 	count := c.Param("count")
 	filter := c.PostForm("filter")
 	showDirect := c.PostForm("showDirect")
@@ -196,6 +412,9 @@ func (a *ServerController) getXrayLogs(c *gin.Context) {
 }
 
 func (a *ServerController) getConfigJson(c *gin.Context) {
+	if requireAdminUser(c) == nil {
+		return
+	}
 	configJson, err := a.serverService.GetConfigJson()
 	if err != nil {
 		jsonMsg(c, "get config.json", err)
@@ -205,6 +424,11 @@ func (a *ServerController) getConfigJson(c *gin.Context) {
 }
 
 func (a *ServerController) getDb(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanBackup() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.databaseDenied"))
+		return
+	}
 	db, err := a.serverService.GetDb()
 	if err != nil {
 		jsonMsg(c, "get Database", err)
@@ -232,6 +456,11 @@ func isValidFilename(filename string) bool {
 }
 
 func (a *ServerController) importDB(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.CanRestore() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.databaseDenied"))
+		return
+	}
 	// Get the file from the request body
 	file, _, err := c.Request.FormFile("db")
 	if err != nil {
@@ -262,7 +491,21 @@ func (a *ServerController) getNewX25519Cert(c *gin.Context) {
 	jsonObj(c, cert, nil)
 }
 func (a *ServerController) getNewEchCert(c *gin.Context) {
-	sni := c.PostForm("sni")
+	var body struct {
+		SNI string `json:"sni" form:"sni"`
+	}
+	_ = c.ShouldBind(&body)
+	sni := strings.TrimSpace(body.SNI)
+	if sni == "" {
+		sni = strings.TrimSpace(c.PostForm("sni"))
+	}
+	if sni == "" {
+		sni = strings.TrimSpace(c.Query("sni"))
+	}
+	if sni == "" {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.sniRequiredForEch"), errors.New("sni cannot be empty"))
+		return
+	}
 	cert, err := a.serverService.GetNewEchCert(sni)
 	if err != nil {
 		jsonMsg(c, "get ech certificate", err)
@@ -298,3 +541,124 @@ func (a *ServerController) getNewmlkem768(c *gin.Context) {
 	}
 	jsonObj(c, out, nil)
 }
+
+func (a *ServerController) getSubTemplates(c *gin.Context) {
+	res, err := a.serverService.GetSubTemplates()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.server.loadError"), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *ServerController) applySubTemplate(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.IsAdmin() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.templateDenied"))
+		return
+	}
+	type form struct {
+		URL string `json:"url" form:"url"`
+	}
+	var f form
+	if err := c.ShouldBind(&f); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.server.loadError"), err)
+		return
+	}
+	if !isAllowedSubTemplateURL(f.URL) {
+		jsonMsg(c, I18nWeb(c, "pages.server.loadError"), fmt.Errorf("%s", I18nWeb(c, "pages.settings.subTemplateModalAllowedUrlsOnly")))
+		return
+	}
+	err := a.serverService.ApplySubTemplateFromGithub(f.URL)
+	if err != nil {
+		jsonMsg(c, err.Error(), nil)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.subTemplateModalDownloadSuccess"), nil)
+}
+
+// isAllowedSubTemplateURL restricts sub-template downloads to GitHub hosts only,
+// preventing SSRF via arbitrary or redirect-controlled destinations.
+func isAllowedSubTemplateURL(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "github.com" || host == "raw.githubusercontent.com"
+}
+
+func (a *ServerController) resetSubTemplate(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.IsAdmin() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.templateDenied"))
+		return
+	}
+	err := a.serverService.ResetSubTemplate()
+	if err != nil {
+		jsonMsg(c, err.Error(), nil)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.subTemplateModalResetSuccessMsg"), nil)
+}
+
+type SubTemplateContentForm struct {
+	Content string `json:"content" form:"content"`
+}
+
+func (a *ServerController) getSubTemplateContent(c *gin.Context) {
+	if requireAdminUser(c) == nil {
+		return
+	}
+	result, err := sub.GetSubTemplateContent()
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, result, nil)
+}
+
+func (a *ServerController) saveSubTemplateContent(c *gin.Context) {
+	loginUser := session.GetLoginUser(c)
+	if loginUser == nil || !loginUser.IsAdmin() {
+		pureJsonMsg(c, http.StatusForbidden, false, I18nWeb(c, "pages.forbidden.templateDenied"))
+		return
+	}
+	f := &SubTemplateContentForm{}
+	err := c.ShouldBind(f)
+	if err != nil {
+		jsonMsg(c, "Invalid request", err)
+		return
+	}
+	err = sub.SaveSubTemplateContent(f.Content)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	_ = a.settingService.SetSubCustomUI(true)
+	jsonMsg(c, "Template saved and applied successfully", nil)
+}
+
+func (a *ServerController) previewSubTemplate(c *gin.Context) {
+	if requireAdminUser(c) == nil {
+		return
+	}
+	f := &SubTemplateContentForm{}
+	_ = c.ShouldBind(f)
+	htmlOutput, err := sub.PreviewSubTemplate(f.Content)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, htmlOutput, nil)
+}
+
+func (a *ServerController) getMinecraftProfile(c *gin.Context) {
+	profile, err := a.serverService.GetMinecraftProfile(c.PostForm("username"))
+	if err != nil {
+		jsonMsg(c, "get Minecraft profile", err)
+		return
+	}
+	jsonObj(c, profile, nil)
+}
+
