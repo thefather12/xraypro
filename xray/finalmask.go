@@ -1,0 +1,419 @@
+package xray
+
+import (
+	"encoding/json"
+	"strings"
+
+	"x-ui/internal/util/json_util"
+)
+
+// Xray-core v26.9.30 dropped "finalmask.quicParams.udpHop" in favour of a
+// client-only "udphop" UDP mask. The panel still keeps the port range in the
+// inbound's quicParams, because share links and subscriptions are generated
+// from it, but the core must only ever see the mask, and only on the client.
+
+// TakeUDPHop removes quicParams.udpHop from a stream settings map and returns
+// it, dropping quicParams entirely once nothing else is left in it.
+func TakeUDPHop(stream map[string]any) map[string]any {
+	finalmask, _ := stream["finalmask"].(map[string]any)
+	quicParams, _ := finalmask["quicParams"].(map[string]any)
+	udpHop, ok := quicParams["udpHop"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	delete(quicParams, "udpHop")
+	if len(quicParams) == 0 {
+		delete(finalmask, "quicParams")
+	}
+	if len(finalmask) == 0 {
+		delete(stream, "finalmask")
+	}
+	return udpHop
+}
+
+// MoveUDPHopToMask rewrites quicParams.udpHop of a client stream into the
+// "udphop" UDP mask, which reproduces the old hopping: a fresh local socket to
+// another server port on every interval. The mask goes first, since the core
+// rejects a mask that opens its own sockets anywhere else.
+func MoveUDPHopToMask(stream map[string]any) bool {
+	udpHop := TakeUDPHop(stream)
+	ports, ok := udpHop["ports"]
+	if !ok || ports == nil || ports == "" {
+		return udpHop != nil
+	}
+
+	settings := map[string]any{
+		"mode":        "intervalLocal,intervalRemote",
+		"remotePorts": ports,
+	}
+	if interval, ok := udpHop["interval"]; ok && interval != nil && interval != "" {
+		settings["interval"] = interval
+	}
+
+	finalmask, _ := stream["finalmask"].(map[string]any)
+	if finalmask == nil {
+		finalmask = map[string]any{}
+		stream["finalmask"] = finalmask
+	}
+	udp, _ := finalmask["udp"].([]any)
+	for _, mask := range udp {
+		if m, _ := mask.(map[string]any); m["type"] == "udphop" {
+			return true
+		}
+	}
+	finalmask["udp"] = append([]any{map[string]any{"type": "udphop", "settings": settings}}, udp...)
+	return true
+}
+
+// Xray-core v26.10.10 changed the xDNS mask: a domain lists its "names"
+// instead of a single "name", and resolvers are {"addrs": [...]} written as
+// "udp://host:port" or "tcp://host:port".
+
+var xdnsRecordTypes = map[string]float64{"a": 1, "cname": 5, "txt": 16, "aaaa": 28}
+
+// UpgradeXDNSMasks rewrites every xDNS mask in a stream settings map to the
+// v26.10.10 schema and reports whether anything changed.
+func UpgradeXDNSMasks(stream map[string]any) bool {
+	finalmask, _ := stream["finalmask"].(map[string]any)
+	udp, _ := finalmask["udp"].([]any)
+	changed := false
+	for _, mask := range udp {
+		m, _ := mask.(map[string]any)
+		if m["type"] != "xdns" {
+			continue
+		}
+		if settings, _ := m["settings"].(map[string]any); settings != nil && upgradeXDNSSettings(settings) {
+			changed = true
+		}
+	}
+	return changed
+}
+
+func upgradeXDNSSettings(settings map[string]any) bool {
+	changed := false
+	var domains []any
+	var addrs []any
+
+	addType := func(name string, recordType float64) {
+		for _, d := range domains {
+			domain, _ := d.(map[string]any)
+			names, _ := domain["names"].([]any)
+			for _, n := range names {
+				if n != name {
+					continue
+				}
+				types, _ := domain["types"].([]any)
+				for _, t := range types {
+					if t == recordType {
+						return
+					}
+				}
+				domain["types"] = append(types, recordType)
+				return
+			}
+		}
+		domains = append(domains, map[string]any{"names": []any{name}, "types": []any{recordType}})
+	}
+
+	var listed []any
+	if d, ok := settings["domain"]; ok {
+		delete(settings, "domain")
+		changed = true
+		if s, ok := d.(string); ok {
+			listed = append(listed, s)
+		} else if list, ok := d.([]any); ok {
+			listed = append(listed, list...)
+		}
+	}
+	if list, ok := settings["domains"].([]any); ok {
+		listed = append(listed, list...)
+	}
+	for _, d := range listed {
+		switch domain := d.(type) {
+		case string:
+			if domain != "" {
+				domains = append(domains, map[string]any{"names": []any{domain}})
+			}
+			changed = true
+		case map[string]any:
+			if _, ok := domain["names"]; !ok {
+				if name, _ := domain["name"].(string); name != "" {
+					domain["names"] = []any{name}
+				}
+				delete(domain, "name")
+				changed = true
+			}
+			domains = append(domains, domain)
+		}
+	}
+
+	var resolvers []any
+	stored, _ := settings["resolvers"].([]any)
+	for _, r := range stored {
+		switch resolver := r.(type) {
+		case string:
+			changed = true
+			addr := resolver
+			head, rest, hasHead := strings.Cut(resolver, "+")
+			if hasHead {
+				addr = rest
+				name, recordType, _ := strings.Cut(head, ":")
+				code, ok := xdnsRecordTypes[strings.ToLower(recordType)]
+				if !ok {
+					code = 16
+				}
+				if name != "" {
+					addType(name, code)
+				}
+			}
+			if !strings.Contains(addr, "://") {
+				addr = "udp://" + addr
+			}
+			addrs = append(addrs, addr)
+		case map[string]any:
+			if _, ok := resolver["addrs"]; ok {
+				resolvers = append(resolvers, resolver)
+				continue
+			}
+			changed = true
+			inner, _ := resolver["settings"].(map[string]any)
+			addr, _ := inner["addr"].(string)
+			if addr == "" {
+				continue
+			}
+			network, _ := resolver["type"].(string)
+			if network == "" {
+				network = "udp"
+			}
+			addrs = append(addrs, network+"://"+addr)
+		}
+	}
+	if !changed {
+		return false
+	}
+
+	if len(addrs) > 0 {
+		resolvers = append(resolvers, map[string]any{"addrs": addrs})
+	}
+	if len(domains) > 0 {
+		settings["domains"] = domains
+	} else {
+		delete(settings, "domains")
+	}
+	if len(resolvers) > 0 {
+		settings["resolvers"] = resolvers
+	} else {
+		delete(settings, "resolvers")
+	}
+	return true
+}
+
+// StripFilterMasks removes any "filter" masks from TCP and UDP masks in a stream settings map.
+// Filter masks are server-side source IP ACLs and must not be distributed to clients.
+func StripFilterMasks(stream map[string]any) bool {
+	if stream == nil {
+		return false
+	}
+	finalmask, ok := stream["finalmask"].(map[string]any)
+	if !ok || finalmask == nil {
+		return false
+	}
+	changed := false
+	if tcp, ok := finalmask["tcp"].([]any); ok {
+		var filteredTCP []any
+		for _, m := range tcp {
+			if mask, ok := m.(map[string]any); ok && mask["type"] == "filter" {
+				changed = true
+				continue
+			}
+			filteredTCP = append(filteredTCP, m)
+		}
+		if len(filteredTCP) > 0 {
+			finalmask["tcp"] = filteredTCP
+		} else {
+			delete(finalmask, "tcp")
+			changed = true
+		}
+	}
+	if udp, ok := finalmask["udp"].([]any); ok {
+		var filteredUDP []any
+		for _, m := range udp {
+			if mask, ok := m.(map[string]any); ok && mask["type"] == "filter" {
+				changed = true
+				continue
+			}
+			filteredUDP = append(filteredUDP, m)
+		}
+		if len(filteredUDP) > 0 {
+			finalmask["udp"] = filteredUDP
+		} else {
+			delete(finalmask, "udp")
+			changed = true
+		}
+	}
+	if len(finalmask) == 0 {
+		delete(stream, "finalmask")
+	}
+	return changed
+}
+
+func ensureFinalMaskMap(outbound map[string]any) map[string]any {
+	streamSettings, _ := outbound["streamSettings"].(map[string]any)
+	if streamSettings == nil {
+		streamSettings = map[string]any{}
+		outbound["streamSettings"] = streamSettings
+	}
+	finalmask, _ := streamSettings["finalmask"].(map[string]any)
+	if finalmask == nil {
+		finalmask = map[string]any{}
+		streamSettings["finalmask"] = finalmask
+	}
+	return finalmask
+}
+
+// NormalizeFreedomLegacyMasks migrates deprecated Freedom outbound settings
+// ("noises" and "fragment") to streamSettings.finalmask.udp ("noise") and
+// streamSettings.finalmask.tcp ("fragment"), removing the legacy settings keys.
+func NormalizeFreedomLegacyMasks(outbound map[string]any) bool {
+	if outbound == nil {
+		return false
+	}
+	proto, _ := outbound["protocol"].(string)
+	if !strings.EqualFold(proto, "freedom") {
+		return false
+	}
+	settings, ok := outbound["settings"].(map[string]any)
+	if !ok || settings == nil {
+		return false
+	}
+
+	changed := false
+	if noises, hasNoises := settings["noises"]; hasNoises {
+		delete(settings, "noises")
+		changed = true
+
+		if nList, ok := noises.([]any); ok && len(nList) > 0 {
+			maskItems := make([]any, 0, len(nList))
+			for _, item := range nList {
+				m, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				noiseItem := map[string]any{}
+				t, _ := m["type"].(string)
+				pkt, _ := m["packet"].(string)
+				delay, _ := m["delay"].(string)
+				randStr, _ := m["rand"].(string)
+				randRange, _ := m["randRange"].(string)
+				if delay != "" {
+					noiseItem["delay"] = delay
+				}
+				if strings.EqualFold(t, "rand") {
+					if pkt != "" {
+						noiseItem["rand"] = pkt
+					} else if randStr != "" {
+						noiseItem["rand"] = randStr
+					}
+					if randRange != "" {
+						noiseItem["randRange"] = randRange
+					}
+				} else if t != "" {
+					noiseItem["type"] = t
+					if pkt != "" {
+						noiseItem["packet"] = pkt
+					}
+					if randStr != "" {
+						noiseItem["rand"] = randStr
+					}
+					if randRange != "" {
+						noiseItem["randRange"] = randRange
+					}
+				} else {
+					if pkt != "" {
+						noiseItem["packet"] = pkt
+					}
+					if randStr != "" {
+						noiseItem["rand"] = randStr
+					}
+					if randRange != "" {
+						noiseItem["randRange"] = randRange
+					}
+				}
+				if len(noiseItem) > 0 {
+					maskItems = append(maskItems, noiseItem)
+				}
+			}
+			if len(maskItems) > 0 {
+				finalmask := ensureFinalMaskMap(outbound)
+				udp, _ := finalmask["udp"].([]any)
+				udp = append(udp, map[string]any{
+					"type": "noise",
+					"settings": map[string]any{
+						"noise": maskItems,
+					},
+				})
+				finalmask["udp"] = udp
+			}
+		}
+	}
+
+	if fragment, hasFragment := settings["fragment"]; hasFragment {
+		delete(settings, "fragment")
+		changed = true
+
+		if fMap, ok := fragment.(map[string]any); ok && len(fMap) > 0 {
+			fragSettings := map[string]any{}
+			if packets, ok := fMap["packets"].(string); ok && packets != "" {
+				fragSettings["packets"] = packets
+			}
+			if length, ok := fMap["length"].(string); ok && length != "" {
+				fragSettings["length"] = length
+			}
+			if delay, ok := fMap["delay"].(string); ok && delay != "" {
+				fragSettings["delay"] = delay
+			} else if interval, ok := fMap["interval"].(string); ok && interval != "" {
+				fragSettings["delay"] = interval
+			}
+			if maxSplit, ok := fMap["maxSplit"].(string); ok && maxSplit != "" {
+				fragSettings["maxSplit"] = maxSplit
+			}
+			if len(fragSettings) > 0 {
+				finalmask := ensureFinalMaskMap(outbound)
+				tcp, _ := finalmask["tcp"].([]any)
+				tcp = append(tcp, map[string]any{
+					"type":     "fragment",
+					"settings": fragSettings,
+				})
+				finalmask["tcp"] = tcp
+			}
+		}
+	}
+
+	return changed
+}
+
+// NormalizeOutboundsJSON normalizes legacy outbound fields across a raw JSON outbounds array.
+func NormalizeOutboundsJSON(raw json_util.RawMessage) (json_util.RawMessage, bool, error) {
+	if len(raw) == 0 {
+		return raw, false, nil
+	}
+	var outbounds []map[string]any
+	if err := json.Unmarshal(raw, &outbounds); err != nil {
+		return nil, false, err
+	}
+	changed := false
+	for _, outbound := range outbounds {
+		if NormalizeFreedomLegacyMasks(outbound) {
+			changed = true
+		}
+	}
+	if !changed {
+		return raw, false, nil
+	}
+	res, err := json.Marshal(outbounds)
+	if err != nil {
+		return nil, false, err
+	}
+	return json_util.RawMessage(res), true, nil
+}
+

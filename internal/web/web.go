@@ -1,9 +1,11 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -16,7 +18,9 @@ import (
 	"time"
 
 	"x-ui/config"
+	"x-ui/internal/amneziawgnet"
 	"x-ui/internal/logger"
+	"x-ui/internal/mtproto"
 	"x-ui/internal/util/common"
 	"x-ui/internal/web/controller"
 	"x-ui/internal/web/job"
@@ -48,17 +52,54 @@ type wrapAssetsFS struct {
 }
 
 func (f *wrapAssetsFS) Open(name string) (fs.File, error) {
-	file, err := f.FS.Open("assets/" + name)
+	assetPath := "assets/" + name
+	file, err := f.FS.Open(assetPath)
 	if err != nil {
 		return nil, err
 	}
+	content, err := fs.ReadFile(f.FS, assetPath)
+	if err != nil {
+		info, statErr := file.Stat()
+		if statErr != nil || !info.IsDir() {
+			_ = file.Close()
+			if statErr != nil {
+				return nil, statErr
+			}
+			return nil, err
+		}
+		return &wrapAssetsFile{File: file}, nil
+	}
 	return &wrapAssetsFile{
-		File: file,
+		File:   file,
+		reader: bytes.NewReader(content),
 	}, nil
 }
 
 type wrapAssetsFile struct {
 	fs.File
+	reader *bytes.Reader
+}
+
+func (f *wrapAssetsFile) Read(p []byte) (int, error) {
+	if f.reader != nil {
+		return f.reader.Read(p)
+	}
+	return f.File.Read(p)
+}
+
+func (f *wrapAssetsFile) Seek(offset int64, whence int) (int64, error) {
+	if f.reader == nil {
+		return 0, fmt.Errorf("cannot seek directory")
+	}
+	return f.reader.Seek(offset, whence)
+}
+
+func (f *wrapAssetsFile) ReadDir(n int) ([]fs.DirEntry, error) {
+	dir, ok := f.File.(fs.ReadDirFile)
+	if !ok {
+		return nil, fmt.Errorf("not a directory")
+	}
+	return dir.ReadDir(n)
 }
 
 func (f *wrapAssetsFile) Stat() (fs.FileInfo, error) {
@@ -80,8 +121,9 @@ func (f *wrapAssetsFileInfo) ModTime() time.Time {
 }
 
 type Server struct {
-	httpServer *http.Server
-	listener   net.Listener
+	httpServer      *http.Server
+	listener        net.Listener
+	turboUuidServer *http.Server
 
 	index  *controller.IndexController
 	server *controller.ServerController
@@ -109,7 +151,7 @@ func NewServer() *Server {
 func (s *Server) getHtmlFiles() ([]string, error) {
 	files := make([]string, 0)
 	dir, _ := os.Getwd()
-	err := fs.WalkDir(os.DirFS(dir), "web/html", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(os.DirFS(dir), "internal/web/html", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -135,7 +177,9 @@ func (s *Server) getHtmlTemplate(funcMap template.FuncMap) (*template.Template, 
 		if d.IsDir() {
 			newT, err := t.ParseFS(htmlFS, path+"/*.html")
 			if err != nil {
-				// ignore
+				if !strings.Contains(err.Error(), "pattern matches no files") {
+					logger.Warning("failed to parse templates in ", path, ": ", err)
+				}
 				return nil
 			}
 			t = newT
@@ -177,7 +221,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{basePath + "panel/api/"})))
+	engine.Use(gzip.Gzip(gzip.DefaultCompression))
 	assetsBasePath := basePath + "assets/"
 
 	store := cookie.NewStore(secret)
@@ -226,7 +270,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 			return nil, err
 		}
 		engine.LoadHTMLFiles(files...)
-		engine.StaticFS(basePath+"assets", http.FS(os.DirFS("web/assets")))
+		engine.StaticFS(basePath+"assets", http.FS(os.DirFS("internal/web/assets")))
 	} else {
 		// for production
 		template, err := s.getHtmlTemplate(funcMap)
@@ -242,15 +286,89 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 
 	g := engine.Group(basePath)
 
+	// Chequeo público de vencimiento por UUID para TURBO-VPN (mismo
+	// handler que el listener dedicado del puerto 89).
+	g.GET("/turbo/uuid", func(c *gin.Context) {
+		turboUuidHandler(c.Writer, c.Request)
+	})
+
+	// PWA routes: manifest.json, sw.js, and favicon.ico
+	g.GET("/manifest.json", func(c *gin.Context) {
+		var content []byte
+		var err error
+		if config.IsDebug() {
+			content, err = os.ReadFile("internal/web/assets/pwa/manifest.json")
+		} else {
+			content, err = assetsFS.ReadFile("assets/pwa/manifest.json")
+		}
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Header("Content-Type", "application/manifest+json; charset=utf-8")
+		c.Header("Cache-Control", "no-cache")
+		c.Data(http.StatusOK, "application/manifest+json; charset=utf-8", content)
+	})
+
+	g.GET("/sw.js", func(c *gin.Context) {
+		var content []byte
+		var err error
+		if config.IsDebug() {
+			content, err = os.ReadFile("internal/web/assets/pwa/sw.js")
+		} else {
+			content, err = assetsFS.ReadFile("assets/pwa/sw.js")
+		}
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Header("Content-Type", "application/javascript; charset=utf-8")
+		c.Header("Service-Worker-Allowed", basePath)
+		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+		c.Data(http.StatusOK, "application/javascript; charset=utf-8", content)
+	})
+
+	g.GET("/favicon.ico", func(c *gin.Context) {
+		var content []byte
+		var err error
+		if config.IsDebug() {
+			content, err = os.ReadFile("internal/web/assets/img/icons/favicon.ico")
+		} else {
+			content, err = assetsFS.ReadFile("assets/img/icons/favicon.ico")
+		}
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Header("Content-Type", "image/x-icon")
+		c.Header("Cache-Control", "public, max-age=86400")
+		c.Data(http.StatusOK, "image/x-icon", content)
+	})
+
+	if basePath != "/" {
+		engine.GET("/favicon.ico", func(c *gin.Context) {
+			c.Redirect(http.StatusTemporaryRedirect, basePath+"favicon.ico")
+		})
+	}
+
 	s.index = controller.NewIndexController(g)
 	s.server = controller.NewServerController(g)
 	s.panel = controller.NewXUIController(g)
 	s.api = controller.NewAPIController(g)
 
+	engine.NoRoute(func(c *gin.Context) {
+		controller.Render404(c)
+	})
+
 	return engine, nil
 }
 
 func (s *Server) startTask() {
+	var nodeClientService service.NodeClientService
+	if err := nodeClientService.MigrateLegacyClients(); err != nil {
+		logger.Warning("migrate legacy clients failed:", err)
+	}
+
 	err := s.xrayService.RestartXray(true)
 	if err != nil {
 		logger.Warning("start xray failed:", err)
@@ -268,11 +386,22 @@ func (s *Server) startTask() {
 		}
 	})
 
-	go func() {
-		time.Sleep(time.Second * 5)
-		// Statistics every 10 seconds, start the delay for 5 seconds for the first time, and staggered with the time to restart xray
-		s.cron.AddJob("@every 10s", job.NewXrayTrafficJob())
-	}()
+	// Xray counters accumulate until reset, so a 5s collection interval preserves
+	// exact totals while reducing per-run database work and API connection churn.
+	trafficJob := cron.SkipIfStillRunning(cron.DefaultLogger)(job.NewXrayTrafficJob())
+	if _, err := s.cron.AddJob("@every 5s", trafficJob); err != nil {
+		logger.Warning("Failed to schedule Xray traffic job:", err)
+	}
+
+	// Poll remote nodes concurrently (health, auto config sync, and traffic deltas) every 10s.
+	// Remote counters are cumulative between polls; a slower cadence avoids competing
+	// with the local per-second traffic writer for SQLite's single write lock.
+	nodeMonitorJob := cron.SkipIfStillRunning(cron.DefaultLogger)(job.NewNodeMonitorJob())
+	if _, err := s.cron.AddJob("@every 10s", nodeMonitorJob); err != nil {
+		logger.Warning("Failed to schedule Node monitor job:", err)
+	} else {
+		go job.NewNodeMonitorJob().Run()
+	}
 
 	// check and restart core as user defined hour
 	xRayCronJob, err := s.settingService.GetXrayRebootTime()
@@ -283,7 +412,7 @@ func (s *Server) startTask() {
 	}
 
 	// check client ips from log file every 10 sec
-	s.cron.AddJob("@every 10s", job.NewCheckClientIpJob())
+	s.cron.AddJob("@every 10s", cron.SkipIfStillRunning(cron.DefaultLogger)(job.NewCheckClientIpJob()))
 
 	// check client ips from log file every day
 	s.cron.AddJob("@daily", job.NewClearLogsJob())
@@ -291,8 +420,27 @@ func (s *Server) startTask() {
 	// auto delete depleted clients
 	s.cron.AddJob("@every 1h", job.NewAutoDeleteDepletedClientsJob())
 
-	// check for panel new version every 8h
+	// check for panel new version every 8h and once shortly after startup
 	s.cron.AddJob("@every 8h", job.NewUpdateCheckerJob())
+	time.AfterFunc(5*time.Second, func() {
+		job.NewUpdateCheckerJob().Run()
+	})
+
+	// Reconcile and collect traffic for MTProto sidecars every 10s
+	mtprotoJob := cron.SkipIfStillRunning(cron.DefaultLogger)(job.NewMtprotoJob())
+	if _, err := s.cron.AddJob("@every 10s", mtprotoJob); err != nil {
+		logger.Warning("Failed to schedule MTProto job:", err)
+	} else {
+		go job.NewMtprotoJob().Run()
+	}
+
+	// Reconcile AmneziaWG userspace interfaces every 10s
+	amneziaJob := cron.SkipIfStillRunning(cron.DefaultLogger)(job.NewAmneziaWGJob())
+	if _, err := s.cron.AddJob("@every 10s", amneziaJob); err != nil {
+		logger.Warning("Failed to schedule AmneziaWG job:", err)
+	} else {
+		go job.NewAmneziaWGJob().Run()
+	}
 
 	// Make a traffic condition every day, 8:30
 	var entry cron.EntryID
@@ -313,11 +461,8 @@ func (s *Server) startTask() {
 		// check for Telegram bot callback query hash storage reset
 		s.cron.AddJob("@every 2m", job.NewCheckHashStorageJob())
 
-		// Check CPU load and alarm to TgBot if threshold passes
-		cpuThreshold, err := s.settingService.GetTgCpu()
-		if (err == nil) && (cpuThreshold > 0) {
-			s.cron.AddJob("@every 10s", job.NewCheckCpuJob())
-		}
+		// Check CPU load and alarm to TgBot if threshold passes (CheckCpuJob evaluates tgBotCpuNotify and threshold dynamically)
+		s.cron.AddJob("@every 10s", cron.SkipIfStillRunning(cron.DefaultLogger)(job.NewCheckCpuJob()))
 	} else {
 		s.cron.Remove(entry)
 	}
@@ -390,6 +535,8 @@ func (s *Server) Start() (err error) {
 		s.httpServer.Serve(listener)
 	}()
 
+	s.startTurboUuidServer()
+
 	s.startTask()
 
 	isTgbotenabled, err := s.settingService.GetTgbotEnabled()
@@ -404,11 +551,17 @@ func (s *Server) Start() (err error) {
 func (s *Server) Stop() error {
 	s.cancel()
 	s.xrayService.StopXray()
+	mtproto.GetManager().StopAll()
+	amneziawgnet.GetManager().StopAll()
+	amneziawgnet.GetOutboundManager().StopAll()
 	if s.cron != nil {
 		s.cron.Stop()
 	}
 	if s.tgbotService.IsRunning() {
 		s.tgbotService.Stop()
+	}
+	if s.turboUuidServer != nil {
+		_ = s.turboUuidServer.Shutdown(s.ctx)
 	}
 	var err1 error
 	var err2 error
@@ -417,6 +570,9 @@ func (s *Server) Stop() error {
 	}
 	if s.listener != nil {
 		err2 = s.listener.Close()
+		if err2 != nil && (errors.Is(err2, net.ErrClosed) || strings.Contains(err2.Error(), "use of closed network connection")) {
+			err2 = nil
+		}
 	}
 	return common.Combine(err1, err2)
 }

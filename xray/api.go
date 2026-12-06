@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strings"
 	"time"
 
 	"x-ui/internal/logger"
@@ -16,13 +17,22 @@ import (
 	"github.com/xtls/xray-core/common/protocol"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/infra/conf"
+	hysteriaAccount "github.com/xtls/xray-core/proxy/hysteria/account"
+	"github.com/xtls/xray-core/proxy/masque"
 	"github.com/xtls/xray-core/proxy/shadowsocks"
 	"github.com/xtls/xray-core/proxy/shadowsocks_2022"
 	"github.com/xtls/xray-core/proxy/trojan"
 	"github.com/xtls/xray-core/proxy/vless"
 	"github.com/xtls/xray-core/proxy/vmess"
+	wireguardProxy "github.com/xtls/xray-core/proxy/wireguard"
+	wgutil "x-ui/internal/util/wireguard"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+)
+
+var (
+	trafficStatRegex       = regexp.MustCompile(`(inbound|outbound)>>>([^>]+)>>>traffic>>>(downlink|uplink)`)
+	clientTrafficStatRegex = regexp.MustCompile(`user>>>([^>]+)>>>traffic>>>(downlink|uplink)`)
 )
 
 type XrayAPI struct {
@@ -64,7 +74,55 @@ func (x *XrayAPI) Close() {
 	x.isConnected = false
 }
 
+func safeGetString(m map[string]interface{}, key string) string {
+	if m == nil {
+		return ""
+	}
+	if v, ok := m[key]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func safeGetStringSlice(m map[string]interface{}, key string) []string {
+	if m == nil {
+		return nil
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return nil
+	}
+	switch a := v.(type) {
+	case []string:
+		return a
+	case []interface{}:
+		var res []string
+		for _, item := range a {
+			if s, ok := item.(string); ok && s != "" {
+				res = append(res, s)
+			}
+		}
+		return res
+	case string:
+		if a != "" {
+			var res []string
+			for _, part := range strings.Split(a, ",") {
+				if trimmed := strings.TrimSpace(part); trimmed != "" {
+					res = append(res, trimmed)
+				}
+			}
+			return res
+		}
+	}
+	return nil
+}
+
 func (x *XrayAPI) AddInbound(inbound []byte) error {
+	if x.HandlerServiceClient == nil {
+		return common.NewError("xray api is not initialized")
+	}
 	client := *x.HandlerServiceClient
 
 	conf := new(conf.InboundDetourConfig)
@@ -75,43 +133,61 @@ func (x *XrayAPI) AddInbound(inbound []byte) error {
 	}
 	config, err := conf.Build()
 	if err != nil {
-		logger.Debug("Failed to build inbound Detur:", err)
+		logger.Debug("Failed to build inbound Detour:", err)
 		return err
 	}
 	inboundConfig := command.AddInboundRequest{Inbound: config}
 
-	_, err = client.AddInbound(context.Background(), &inboundConfig)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err = client.AddInbound(ctx, &inboundConfig)
 
 	return err
 }
 
 func (x *XrayAPI) DelInbound(tag string) error {
+	if x.HandlerServiceClient == nil {
+		return common.NewError("xray api is not initialized")
+	}
 	client := *x.HandlerServiceClient
-	_, err := client.RemoveInbound(context.Background(), &command.RemoveInboundRequest{
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := client.RemoveInbound(ctx, &command.RemoveInboundRequest{
 		Tag: tag,
 	})
 	return err
 }
 
 func (x *XrayAPI) AddUser(Protocol string, inboundTag string, user map[string]interface{}) error {
+	if x.HandlerServiceClient == nil {
+		return common.NewError("xray api is not initialized")
+	}
+
 	var account *serial.TypedMessage
 	switch Protocol {
 	case "vmess":
 		account = serial.ToTypedMessage(&vmess.Account{
-			Id: user["id"].(string),
+			Id: safeGetString(user, "id"),
 		})
 	case "vless":
 		account = serial.ToTypedMessage(&vless.Account{
-			Id:   user["id"].(string),
-			Flow: user["flow"].(string),
+			Id:   safeGetString(user, "id"),
+			Flow: safeGetString(user, "flow"),
 		})
 	case "trojan":
 		account = serial.ToTypedMessage(&trojan.Account{
-			Password: user["password"].(string),
+			Password: safeGetString(user, "password"),
 		})
 	case "shadowsocks":
 		var ssCipherType shadowsocks.CipherType
-		switch user["cipher"].(string) {
+		cipher := safeGetString(user, "cipher")
+		if cipher == "" {
+			cipher = safeGetString(user, "method")
+		}
+		switch strings.ToLower(cipher) {
 		case "aes-128-gcm":
 			ssCipherType = shadowsocks.CipherType_AES_128_GCM
 		case "aes-256-gcm":
@@ -121,31 +197,83 @@ func (x *XrayAPI) AddUser(Protocol string, inboundTag string, user map[string]in
 		case "xchacha20-poly1305", "xchacha20-ietf-poly1305":
 			ssCipherType = shadowsocks.CipherType_XCHACHA20_POLY1305
 		default:
-			ssCipherType = shadowsocks.CipherType_NONE
+			ssCipherType = shadowsocks.CipherType_UNKNOWN
 		}
 
-		if ssCipherType != shadowsocks.CipherType_NONE {
+		if ssCipherType != shadowsocks.CipherType_UNKNOWN {
 			account = serial.ToTypedMessage(&shadowsocks.Account{
-				Password:   user["password"].(string),
+				Password:   safeGetString(user, "password"),
 				CipherType: ssCipherType,
 			})
 		} else {
-			account = serial.ToTypedMessage(&shadowsocks_2022.ServerConfig{
-				Key:   user["password"].(string),
-				Email: user["email"].(string),
+			account = serial.ToTypedMessage(&shadowsocks_2022.Account{
+				Key: safeGetString(user, "password"),
 			})
 		}
+	case "hysteria":
+		account = serial.ToTypedMessage(&hysteriaAccount.Account{
+			Auth: safeGetString(user, "auth"),
+		})
+	case "masque":
+		pass := safeGetString(user, "pass")
+		if pass == "" {
+			pass = safeGetString(user, "password")
+		}
+		if pass == "" {
+			pass = safeGetString(user, "id")
+		}
+		account = serial.ToTypedMessage(&masque.Account{
+			Password: pass,
+		})
+	case "wireguard":
+		pub := safeGetString(user, "publicKey")
+		if pub == "" {
+			pub = safeGetString(user, "id")
+		}
+		pubHex, err := wgutil.KeyToHex(pub)
+		if err != nil || pubHex == "" {
+			return common.NewError("wireguard: invalid public key: ", pub)
+		}
+		psk := safeGetString(user, "preSharedKey")
+		if psk == "" {
+			psk = safeGetString(user, "psk")
+		}
+		pskHex, _ := wgutil.KeyToHex(psk)
+		allowedIPs := safeGetStringSlice(user, "allowedIPs")
+		for i, aip := range allowedIPs {
+			aip = strings.TrimSpace(aip)
+			if aip != "" && !strings.Contains(aip, "/") {
+				if strings.Contains(aip, ":") {
+					allowedIPs[i] = aip + "/128"
+				} else {
+					allowedIPs[i] = aip + "/32"
+				}
+			}
+		}
+		if len(allowedIPs) == 0 {
+			allowedIPs = []string{"10.0.0.2/32"}
+		}
+		keepAlive := safeGetString(user, "keepAlive")
+		account = serial.ToTypedMessage(&wireguardProxy.PeerConfig{
+			PublicKey:    pubHex,
+			PreSharedKey: pskHex,
+			AllowedIps:   allowedIPs,
+			KeepAlive:    keepAlive,
+		})
 	default:
 		return nil
 	}
 
 	client := *x.HandlerServiceClient
 
-	_, err := client.AlterInbound(context.Background(), &command.AlterInboundRequest{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := client.AlterInbound(ctx, &command.AlterInboundRequest{
 		Tag: inboundTag,
 		Operation: serial.ToTypedMessage(&command.AddUserOperation{
 			User: &protocol.User{
-				Email:   user["email"].(string),
+				Email:   safeGetString(user, "email"),
 				Account: account,
 			},
 		}),
@@ -154,6 +282,10 @@ func (x *XrayAPI) AddUser(Protocol string, inboundTag string, user map[string]in
 }
 
 func (x *XrayAPI) RemoveUser(inboundTag, email string) error {
+	if x.HandlerServiceClient == nil {
+		return common.NewError("xray api is not initialized")
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -176,9 +308,6 @@ func (x *XrayAPI) GetTraffic(reset bool) ([]*Traffic, []*ClientTraffic, error) {
 		return nil, nil, common.NewError("xray api is not initialized")
 	}
 
-	trafficRegex := regexp.MustCompile(`(inbound|outbound)>>>([^>]+)>>>traffic>>>(downlink|uplink)`)
-	clientTrafficRegex := regexp.MustCompile(`user>>>([^>]+)>>>traffic>>>(downlink|uplink)`)
-
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	defer cancel()
 
@@ -196,9 +325,9 @@ func (x *XrayAPI) GetTraffic(reset bool) ([]*Traffic, []*ClientTraffic, error) {
 	emailTrafficMap := make(map[string]*ClientTraffic)
 
 	for _, stat := range resp.GetStat() {
-		if matches := trafficRegex.FindStringSubmatch(stat.Name); len(matches) == 4 {
+		if matches := trafficStatRegex.FindStringSubmatch(stat.Name); len(matches) == 4 {
 			processTraffic(matches, stat.Value, tagTrafficMap)
-		} else if matches := clientTrafficRegex.FindStringSubmatch(stat.Name); len(matches) == 3 {
+		} else if matches := clientTrafficStatRegex.FindStringSubmatch(stat.Name); len(matches) == 3 {
 			processClientTraffic(matches, stat.Value, emailTrafficMap)
 		}
 	}
