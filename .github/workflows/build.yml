@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Restaurar binarios (iconos/fuente) desde base64
         run: |
           find assets-b64 -name '*.b64' | while read f; do
