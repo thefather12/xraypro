@@ -17,7 +17,7 @@ jobs:
             mkdir -p "$(dirname "$out")"
             base64 -d "$f" > "$out"
           done
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Compilar x-ui-turbo
