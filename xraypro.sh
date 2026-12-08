@@ -313,7 +313,7 @@ PY
 }
 
 pick_inbound() {
-    list_inbounds
+    list_inbounds >&2
     read -rp "Número de inbound: " n
     local count; count="$(python3 -c "import json;print(len(json.load(open('$DATA_FILE'))['inbounds']))")"
     if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n < 1 || n > count )); then
@@ -372,6 +372,7 @@ days_to_expiry() { python3 -c "import time,sys; d=int(sys.argv[1]); print(int(ti
 
 add_user() {
     local idx; idx="$(pick_inbound)" || return
+    [[ "$idx" =~ ^[0-9]+$ ]] || { err "Inbound no válido."; return; }
     read -rp "Nombre del usuario: " name
     [[ -z "$name" ]] && { err "El nombre no puede ir vacío."; return; }
     echo "UUID: 1) Generar uno nuevo   2) Pegar uno existente"
@@ -437,7 +438,7 @@ PY
 }
 
 pick_user() {
-    list_users
+    list_users >&2
     read -rp "UUID o nombre del usuario: " q
     python3 - "$DATA_FILE" "$q" <<'PY'
 import json, sys
