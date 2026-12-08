@@ -883,6 +883,26 @@ install_all() {
     echo "Primer paso: crea un inbound y luego un usuario UUID."
 }
 
+
+self_update() {
+    info "Buscando la versión más nueva de XRAYPRO..."
+    local tmp; tmp="$(mktemp)"
+    if ! curl -Ls -o "$tmp" "$REPO_RAW/xraypro.sh"; then
+        err "No se pudo descargar. Revisa la conexión."
+        rm -f "$tmp"; return
+    fi
+    if ! bash -n "$tmp" 2>/dev/null || ! grep -q "render_menu" "$tmp"; then
+        err "La descarga no llegó completa. Inténtalo otra vez."
+        rm -f "$tmp"; return
+    fi
+    cp "$tmp" "$MENU_CMD"
+    chmod 755 "$MENU_CMD"
+    rm -f "$tmp"
+    ok "XRAYPRO actualizado. Reabriendo el menú..."
+    sleep 1
+    exec "$MENU_CMD"
+}
+
 # ---------- menú ----------
 # Diseño B: tarjetas por sección con recuadros de colores.
 render_menu() {
@@ -952,7 +972,8 @@ SECTIONS = [
     (MAGENTA, "EXTRAS", ["14) Bot de Telegram", "15) Dominio del servidor",
                           "16) Cambiar puerto de chequeo UUID",
                           "17) Respaldar datos", "18) Restaurar respaldo",
-                          "19) Desinstalar XRAYPRO", " 0) Salir"]),
+                          "19) Desinstalar XRAYPRO",
+                          "20) Actualizar XRAYPRO (menú)", " 0) Salir"]),
 ]
 for color, title, opts in SECTIONS:
     box_top(color, title)
@@ -988,6 +1009,7 @@ menu() {
             17) backup_data; pause ;;
             18) restore_data; pause ;;
             19) uninstall_all ;;
+            20) self_update ;;
             0) exit 0 ;;
             *) warn "Opción no válida."; sleep 1 ;;
         esac
