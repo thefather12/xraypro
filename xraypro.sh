@@ -883,53 +883,78 @@ install_all() {
 }
 
 # ---------- menú ----------
-menu_header() {
+# Diseño B: tarjetas por sección con recuadros de colores.
+render_menu() {
     local xray_st check_st total_users ip
     xray_st="$(systemctl is-active xray 2>/dev/null)"
     check_st="$(systemctl is-active xraypro-check 2>/dev/null)"
     total_users="$(python3 -c "import json;print(sum(len(i['clients']) for i in json.load(open('$DATA_FILE'))['inbounds']))" 2>/dev/null)"
     ip="$(curl -s -4 --max-time 3 https://api.ipify.org || echo '?')"
-    echo -e "${CYAN}╔══════════════════════════════════════════════╗${PLAIN}"
-    echo -e "${CYAN}║        XRAYPRO · Panel Xray por terminal     ║${PLAIN}"
-    echo -e "${CYAN}╚══════════════════════════════════════════════╝${PLAIN}"
-    echo -e "  IP: $ip   Usuarios: $total_users   Chequeo: :$(py_get checkPort)"
-    if [[ "$xray_st" == "active" ]]; then
-        echo -e "  Xray: ${GREEN}● activo${PLAIN}    Chequeo UUID: $([[ "$check_st" == "active" ]] && echo -e "${GREEN}● activo${PLAIN}" || echo -e "${RED}● caído${PLAIN}")"
-    else
-        echo -e "  Xray: ${RED}● caído${PLAIN}    Chequeo UUID: $check_st"
-    fi
-    echo
+    python3 - "$ip" "$total_users" "$(py_get checkPort)" "$xray_st" "$check_st" <<'PY'
+import sys
+ip, users, port, xray_st, check_st = sys.argv[1:6]
+W = 52
+CYAN = "\033[0;36m"; YELLOW = "\033[0;33m"; GREEN = "\033[0;32m"
+MAGENTA = "\033[0;35m"; RED = "\033[0;31m"; BOLD = "\033[1m"; OFF = "\033[0m"
+GREY = "\033[0;37m"
+
+def box_top(color, title=""):
+    if title:
+        t = f" {title} "
+        print(f"{color}╭─{BOLD}{t}{OFF}{color}" + "─" * (W - len(t) - 2) + f"╮{OFF}")
+    else:
+        print(f"{color}╭" + "─" * W + f"╮{OFF}")
+
+def box_line(color, text="", center=False, bold=False, tcolor=""):
+    inner = W - 2
+    txt = text.center(inner) if center else text.ljust(inner)
+    b = BOLD if bold else ""
+    print(f"{color}│{OFF} {b}{tcolor}{txt}{OFF}{color}│{OFF}")
+
+def box_bottom(color):
+    print(f"{color}╰" + "─" * W + f"╯{OFF}")
+
+# Encabezado
+box_top(CYAN)
+box_line(CYAN, "XRAYPRO", center=True, bold=True, tcolor=CYAN)
+box_line(CYAN, "Panel Xray por terminal", center=True, tcolor=GREY)
+box_line(CYAN, f"IP {ip} · Usuarios: {users} · Chequeo :{port}", center=True, tcolor=CYAN)
+box_bottom(CYAN)
+# Estado
+def st(s):
+    return f"{GREEN}● activo{OFF}" if s == "active" else f"{RED}● caído{OFF}"
+print(f"  Xray: {st(xray_st)}    Chequeo UUID: {st(check_st)}")
+print()
+SECTIONS = [
+    (CYAN, "SERVICIO", ["1) Estado del servicio", "2) Reiniciar servicios",
+                         "3) Actualizar núcleo Xray"]),
+    (YELLOW, "INBOUNDS", ["4) Crear inbound (VMess/VLESS)", "5) Listar inbounds",
+                           "6) Borrar inbound"]),
+    (GREEN, "USUARIOS UUID", ["7) Crear usuario (UUID, días y GB)",
+                              "8) Listar usuarios (días y GB)",
+                              "9) Renovar usuario (sumar días)",
+                              "10) Cambiar GB de un usuario",
+                              "11) Activar / deshabilitar usuario",
+                              "12) Borrar usuario",
+                              "13) Ver enlace vmess:// / vless://"]),
+    (MAGENTA, "EXTRAS", ["14) Bot de Telegram", "15) Dominio del servidor",
+                          "16) Cambiar puerto de chequeo UUID",
+                          "17) Respaldar datos", "18) Restaurar respaldo",
+                          "19) Desinstalar XRAYPRO", " 0) Salir"]),
+]
+for color, title, opts in SECTIONS:
+    box_top(color, title)
+    for o in opts:
+        box_line(color, o)
+    box_bottom(color)
+print()
+PY
 }
 
 menu() {
     while true; do
         clear
-        menu_header
-        echo -e "${YELLOW}— SERVICIO —${PLAIN}"
-        echo " 1) Estado del servicio"
-        echo " 2) Reiniciar servicios"
-        echo " 3) Actualizar núcleo Xray"
-        echo -e "${YELLOW}— INBOUNDS —${PLAIN}"
-        echo " 4) Crear inbound (VMess/VLESS)"
-        echo " 5) Listar inbounds"
-        echo " 6) Borrar inbound"
-        echo -e "${YELLOW}— USUARIOS UUID —${PLAIN}"
-        echo " 7) Crear usuario (UUID, días y GB)"
-        echo " 8) Listar usuarios (días y GB)"
-        echo " 9) Renovar usuario (sumar días)"
-        echo "10) Cambiar GB de un usuario"
-        echo "11) Activar / deshabilitar usuario"
-        echo "12) Borrar usuario"
-        echo "13) Ver enlace vmess:// / vless:// para el GEN"
-        echo -e "${YELLOW}— EXTRAS —${PLAIN}"
-        echo "14) Bot de Telegram"
-        echo "15) Dominio del servidor (para los enlaces)"
-        echo "16) Cambiar puerto de chequeo UUID"
-        echo "17) Respaldar datos"
-        echo "18) Restaurar respaldo"
-        echo "19) Desinstalar XRAYPRO"
-        echo " 0) Salir"
-        echo
+        render_menu
         read -rp "Elige una opción: " opt
         case "$opt" in
             1) svc_status; pause ;;
