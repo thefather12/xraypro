@@ -731,6 +731,12 @@ def gen_config(data):
             stream["wsSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
         elif net == "tcp":
             stream["tcpSettings"] = {"header": {"type": "none"}}
+        elif net == "grpc":
+            stream["grpcSettings"] = {"serviceName": ib.get("host", "") or "grpc"}
+        elif net == "httpupgrade":
+            stream["httpupgradeSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
+        elif net == "mkcp":
+            stream["kcpSettings"] = {"header": {"type": "none"}}
         inbounds.append({"tag": ib["tag"], "listen": "0.0.0.0", "port": ib["port"],
                          "protocol": ib["protocol"], "settings": settings,
                          "streamSettings": stream,
@@ -919,7 +925,8 @@ def handle_callback(token, chat, data_cb, data):
     elif act == "ci_proto":
         states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "step": "red"}
         send(token, chat, "¿Qué red (transporte)?",
-             [[btn("XHTTP", "ci_net:xhttp"), btn("WS", "ci_net:ws"), btn("TCP", "ci_net:tcp")]])
+             [[btn("XHTTP", "ci_net:xhttp"), btn("WS", "ci_net:ws"), btn("TCP", "ci_net:tcp")],
+              [btn("gRPC", "ci_net:grpc"), btn("HTTPUpgrade", "ci_net:httpupgrade"), btn("mKCP", "ci_net:mkcp")]])
     elif act == "ci_net":
         states[chat]["network"] = parts[1]
         states[chat]["step"] = "nombre"
@@ -1048,7 +1055,7 @@ def handle_text(token, chat, text, data):
             except ValueError:
                 send(token, chat, "Escribe solo el puerto (ej. 443):")
                 return
-            if st["network"] == "tcp":
+            if st["network"] in ("tcp", "mkcp"):
                 finish_create_inbound(token, chat, data, "")
             else:
                 st["step"] = "host"
