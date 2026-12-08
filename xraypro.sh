@@ -323,32 +323,94 @@ pick_inbound() {
 }
 
 create_inbound() {
-    echo "Protocolo: 1) VMess   2) VLESS"
+    echo "Protocolo:"
+    echo "  1) VMess   2) VLESS   3) Trojan"
+    echo "  4) Shadowsocks   5) SOCKS   6) HTTP"
     read -rp "Elige [1]: " proto; proto="${proto:-1}"
-    local protocol="vmess"; [[ "$proto" == "2" ]] && protocol="vless"
-    echo "Transporte: 1) XHTTP   2) WebSocket   3) TCP"
-    read -rp "Elige [1]: " net; net="${net:-1}"
-    local network="xhttp"; [[ "$net" == "2" ]] && network="ws"; [[ "$net" == "3" ]] && network="tcp"
+    local protocol="vmess"
+    case "$proto" in
+        2) protocol="vless" ;; 3) protocol="trojan" ;;
+        4) protocol="shadowsocks" ;; 5) protocol="socks" ;;
+        6) protocol="http" ;; *) protocol="vmess" ;;
+    esac
+    local network="tcp" security="none" host="" path="/"
+    if [[ "$protocol" != "shadowsocks" && "$protocol" != "socks" && "$protocol" != "http" ]]; then
+        echo "Transporte:"
+        echo "  1) XHTTP   2) WebSocket   3) TCP"
+        echo "  4) gRPC    5) HTTPUpgrade   6) mKCP"
+        read -rp "Elige [1]: " net; net="${net:-1}"
+        case "$net" in
+            2) network="ws" ;; 3) network="tcp" ;; 4) network="grpc" ;;
+            5) network="httpupgrade" ;; 6) network="mkcp" ;; *) network="xhttp" ;;
+        esac
+        if [[ "$protocol" == "vless" || "$protocol" == "trojan" ]]; then
+            echo "Seguridad: 1) Ninguna   2) Reality   3) TLS"
+            read -rp "Elige [1]: " sec; sec="${sec:-1}"
+            case "$sec" in
+                2) security="reality" ;; 3) security="tls" ;; *) security="none" ;;
+            esac
+        elif [[ "$protocol" == "vmess" ]]; then
+            echo "Seguridad: 1) Ninguna   2) TLS"
+            read -rp "Elige [1]: " sec; sec="${sec:-1}"
+            [[ "$sec" == "2" ]] && security="tls"
+        fi
+        if [[ "$network" == "grpc" ]]; then
+            read -rp "ServiceName gRPC [grpc]: " host; host="${host:-grpc}"
+        elif [[ "$network" != "tcp" && "$network" != "mkcp" ]]; then
+            read -rp "Host (ej. www.msftconnecttest.com): " host
+            read -rp "Ruta (path) [/]: " path; path="${path:-/}"
+        fi
+    fi
     read -rp "Puerto [443]: " port; port="${port:-443}"
-    read -rp "Host (ej. www.msftconnecttest.com): " host
-    read -rp "Ruta (path) [/]: " path; path="${path:-/}"
     read -rp "Nombre del inbound [${protocol}-${port}]: " tag; tag="${tag:-${protocol}-${port}}"
-    python3 - "$DATA_FILE" "$tag" "$protocol" "$network" "$port" "$host" "$path" <<'PY'
-import json, sys
-f, tag, protocol, network, port, host, path = sys.argv[1:8]
+    local dest=""
+    if [[ "$security" == "reality" ]]; then
+        read -rp "Destino Reality [www.microsoft.com:443]: " dest; dest="${dest:-www.microsoft.com:443}"
+    fi
+    local result
+    result="$(python3 - "$DATA_FILE" "$tag" "$protocol" "$network" "$port" "$host" "$path" "$security" "$dest" <<'PY'
+import json, sys, base64, os, subprocess
+f, tag, protocol, network, port, host, path, security, dest = sys.argv[1:10]
 data = json.load(open(f))
 if any(ib["port"] == int(port) for ib in data["inbounds"]):
     print("PUERTO_OCUPADO"); sys.exit(0)
-data["inbounds"].append({"tag": tag, "protocol": protocol, "network": network,
-                          "port": int(port), "host": host, "path": path,
-                          "mode": "packet-up", "clients": []})
+if any(ib["tag"] == tag for ib in data["inbounds"]):
+    print("NOMBRE_OCUPADO"); sys.exit(0)
+ib = {"tag": tag, "protocol": protocol, "network": network,
+      "port": int(port), "host": host, "path": path,
+      "mode": "packet-up", "clients": [], "security": security}
+if protocol == "shadowsocks":
+    ib["method"] = "2022-blake3-aes-128-gcm"
+    ib["serverPassword"] = base64.b64encode(os.urandom(16)).decode()
+if security == "reality":
+    out = subprocess.run(["xray", "x25519"], capture_output=True, text=True).stdout
+    priv = pub = ""
+    for line in out.splitlines():
+        if "PrivateKey" in line or "Private key" in line:
+            priv = line.split(":", 1)[1].strip()
+        if "Password" in line or "PublicKey" in line or "Public key" in line:
+            pub = line.split(":", 1)[1].strip()
+    ib["realityPrivateKey"] = priv
+    ib["realityPublicKey"] = pub
+    ib["realityShortId"] = os.urandom(4).hex()
+    ib["realityDest"] = dest
+elif security == "tls":
+    os.makedirs("/etc/xraypro/certs", exist_ok=True)
+    cn = data.get("domain") or "xraypro"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", f"/etc/xraypro/certs/{tag}.key",
+                    "-out", f"/etc/xraypro/certs/{tag}.crt",
+                    "-days", "3650", "-subj", f"/CN={cn}"], capture_output=True)
+data["inbounds"].append(ib)
 json.dump(data, open(f, "w"), indent=2)
 print("OK")
 PY
-    if [[ "$(python3 -c "import json;print(any(ib['port']==$port for ib in json.load(open('$DATA_FILE'))['inbounds'][:-1]))")" == "True" ]]; then
-        warn "Ese puerto ya estaba en uso; revisa la lista."
-    fi
-    ok "Inbound creado: $tag ($protocol/$network :$port)"
+)"
+    case "$result" in
+        PUERTO_OCUPADO) err "Ese puerto ya está en uso."; return ;;
+        NOMBRE_OCUPADO) err "Ese nombre ya existe."; return ;;
+    esac
+    ok "Inbound creado: $tag ($protocol/$network :$port seguridad $security)"
     apply_config
 }
 
@@ -375,13 +437,33 @@ add_user() {
     [[ "$idx" =~ ^[0-9]+$ ]] || { err "Inbound no válido."; return; }
     read -rp "Nombre del usuario: " name
     [[ -z "$name" ]] && { err "El nombre no puede ir vacío."; return; }
-    echo "UUID: 1) Generar uno nuevo   2) Pegar uno existente"
-    read -rp "Elige [1]: " opt; opt="${opt:-1}"
+    local protocol
+    protocol="$(python3 -c "import json;print(json.load(open('$DATA_FILE'))['inbounds'][$idx]['protocol'])")"
     local uuid
-    if [[ "$opt" == "2" ]]; then
-        read -rp "Pega el UUID: " uuid
+    if [[ "$protocol" == "vmess" || "$protocol" == "vless" ]]; then
+        echo "UUID: 1) Generar uno nuevo   2) Pegar uno existente"
+        read -rp "Elige [1]: " opt; opt="${opt:-1}"
+        if [[ "$opt" == "2" ]]; then
+            read -rp "Pega el UUID: " uuid
+        else
+            uuid="$(gen_uuid)"
+        fi
+    elif [[ "$protocol" == "shadowsocks" ]]; then
+        echo "Contraseña Shadowsocks: 1) Generar   2) Pegar (base64 16/32 bytes)"
+        read -rp "Elige [1]: " opt; opt="${opt:-1}"
+        if [[ "$opt" == "2" ]]; then
+            read -rp "Pega la contraseña: " uuid
+        else
+            uuid="$(python3 -c "import base64,os;print(base64.b64encode(os.urandom(16)).decode())")"
+        fi
     else
-        uuid="$(gen_uuid)"
+        echo "Contraseña: 1) Generar   2) Pegar una"
+        read -rp "Elige [1]: " opt; opt="${opt:-1}"
+        if [[ "$opt" == "2" ]]; then
+            read -rp "Pega la contraseña: " uuid
+        else
+            uuid="$(gen_uuid)"
+        fi
     fi
     read -rp "Días de vigencia (0 = sin vencimiento) [30]: " days; days="${days:-30}"
     read -rp "Cantidad de GB (0 = ilimitado) [0]: " gb; gb="${gb:-0}"
@@ -401,7 +483,7 @@ json.dump(data, open(f, "w"), indent=2)
 print("OK")
 PY
     ok "Usuario creado: $name"
-    echo -e "  UUID: ${GREEN}$uuid${PLAIN}"
+    echo -e "  Credencial: ${GREEN}$uuid${PLAIN}"
     if [[ "$days" != "0" ]]; then echo "  Vence en $days días."; else echo "  Sin vencimiento."; fi
     if [[ "$gb" != "0" ]]; then echo "  Cuota: $gb GB."; else echo "  GB ilimitados."; fi
     apply_config
@@ -517,20 +599,38 @@ import json, sys, base64
 f, idx, uuid, addr = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 data = json.load(open(f)); ib = data["inbounds"][idx]
 c = next(x for x in ib["clients"] if x["uuid"].lower() == uuid.lower())
-if ib["protocol"] == "vmess":
+proto = ib["protocol"]; net = ib.get("network", "xhttp")
+sec = ib.get("security", "none"); host = ib.get("host", ""); path = ib.get("path", "/")
+if proto == "vmess":
     v = {"v": "2", "ps": c["name"], "add": addr, "port": str(ib["port"]),
-         "id": c["uuid"], "aid": "0", "scy": "auto", "net": ib["network"],
-         "type": "none", "host": ib.get("host", ""), "path": ib.get("path", "/"),
-         "tls": "", "sni": ""}
+         "id": c["uuid"], "aid": "0", "scy": "auto", "net": net,
+         "type": "none", "host": host, "path": path,
+         "tls": "tls" if sec == "tls" else "", "sni": addr if sec == "tls" else ""}
     print("vmess://" + base64.b64encode(json.dumps(v).encode()).decode())
+elif proto in ("vless", "trojan"):
+    q = f"type={net}&host={host}&path={path}"
+    if proto == "vless":
+        q = "encryption=none&" + q
+    if sec == "reality":
+        dest = ib.get("realityDest", "www.microsoft.com:443")
+        q += (f"&security=reality&sni={dest.rsplit(':',1)[0]}&fp=chrome"
+              f"&pbk={ib.get('realityPublicKey','')}&sid={ib.get('realityShortId','')}")
+        if proto == "vless" and net == "tcp":
+            q += "&flow=xtls-rprx-vision"
+    elif sec == "tls":
+        q += f"&security=tls&sni={addr}"
+    print(f"{proto}://{c['uuid']}@{addr}:{ib['port']}?{q}#{c['name']}")
+elif proto == "shadowsocks":
+    userinfo = base64.urlsafe_b64encode(
+        f"{ib.get('method','2022-blake3-aes-128-gcm')}:{ib.get('serverPassword','')}:{c['uuid']}".encode()
+    ).decode().rstrip("=")
+    print(f"ss://{userinfo}@{addr}:{ib['port']}#{c['name']}")
 else:
-    print(f"vless://{c['uuid']}@{addr}:{ib['port']}?encryption=none"
-          f"&type={ib['network']}&host={ib.get('host','')}&path={ib.get('path','/')}"
-          f"#{c['name']}")
+    print(f"{proto.upper()} {addr}:{ib['port']} usuario {c['name']} contraseña {c['uuid']}")
 PY
 )"
     echo
-    echo -e "${GREEN}Enlace para copiar y pegar en el GEN:${PLAIN}"
+    echo -e "${GREEN}Enlace / datos de conexión:${PLAIN}"
     echo "$link"
     echo
     echo "Chequeo de vencimiento (CheckUser en el GEN): $addr:$(py_get checkPort)"
@@ -667,7 +767,7 @@ write_bot() {
 Crear/renovar/borrar usuarios, enlaces, inbounds, estado,
 reiniciar Xray y avisos (80/90% GB, vencimiento en 3 días).
 Solo responde al chat configurado en users.json."""
-import base64, json, math, subprocess, time, uuid as uuidlib
+import base64, json, math, os, subprocess, time, uuid as uuidlib
 import urllib.request, urllib.parse
 
 DATA = "/etc/xraypro/users.json"
@@ -706,6 +806,7 @@ def gen_config(data):
     for ib in data.get("inbounds", []):
         if not ib.get("enable", True):
             continue
+        proto = ib["protocol"]
         clients = []
         for c in ib.get("clients", []):
             if not c.get("enable", True):
@@ -716,31 +817,70 @@ def gen_config(data):
             quota = c.get("quotaGB", 0)
             if quota and c.get("usedBytes", 0) >= quota * 1000000000:
                 continue
-            if ib["protocol"] == "vmess":
-                clients.append({"id": c["uuid"], "alterId": 0, "email": c["name"]})
-            else:
-                clients.append({"id": c["uuid"], "email": c["name"]})
-        settings = {"clients": clients} if ib["protocol"] == "vmess" else {"clients": clients, "decryption": "none"}
-        net = ib.get("network", "xhttp")
-        stream = {"network": net, "security": "none"}
-        if net == "xhttp":
-            stream["xhttpSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/"),
-                                       "mode": ib.get("mode", "packet-up"),
-                                       "extra": {"xmux": {"hKeepAlivePeriod": 15}}}
-        elif net == "ws":
-            stream["wsSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
-        elif net == "tcp":
-            stream["tcpSettings"] = {"header": {"type": "none"}}
-        elif net == "grpc":
-            stream["grpcSettings"] = {"serviceName": ib.get("host", "") or "grpc"}
-        elif net == "httpupgrade":
-            stream["httpupgradeSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
-        elif net == "mkcp":
-            stream["kcpSettings"] = {"header": {"type": "none"}}
-        inbounds.append({"tag": ib["tag"], "listen": "0.0.0.0", "port": ib["port"],
-                         "protocol": ib["protocol"], "settings": settings,
-                         "streamSettings": stream,
-                         "sniffing": {"enabled": False, "destOverride": ["http", "tls"]}})
+            cred = c["uuid"]
+            if proto == "vmess":
+                clients.append({"id": cred, "alterId": 0, "email": c["name"]})
+            elif proto == "vless":
+                cl = {"id": cred, "email": c["name"]}
+                if ib.get("security") == "reality" and ib.get("network") == "tcp":
+                    cl["flow"] = "xtls-rprx-vision"
+                clients.append(cl)
+            elif proto == "trojan":
+                clients.append({"password": cred, "email": c["name"]})
+            elif proto == "shadowsocks":
+                clients.append({"password": cred, "email": c["name"]})
+            elif proto in ("socks", "http"):
+                clients.append({"user": c["name"], "pass": cred})
+        if proto == "vmess":
+            settings = {"clients": clients}
+        elif proto == "vless":
+            settings = {"clients": clients, "decryption": "none"}
+        elif proto == "trojan":
+            settings = {"clients": clients}
+        elif proto == "shadowsocks":
+            settings = {"method": ib.get("method", "2022-blake3-aes-128-gcm"),
+                        "password": ib.get("serverPassword", ""),
+                        "network": "tcp,udp", "clients": clients}
+        elif proto == "socks":
+            settings = {"auth": "password", "accounts": clients, "udp": True}
+        elif proto == "http":
+            settings = {"accounts": clients}
+        else:
+            settings = {"clients": clients}
+        entry = {"tag": ib["tag"], "listen": "0.0.0.0", "port": ib["port"],
+                 "protocol": proto, "settings": settings,
+                 "sniffing": {"enabled": False, "destOverride": ["http", "tls"]}}
+        if proto not in ("shadowsocks", "socks", "http"):
+            net = ib.get("network", "xhttp")
+            sec = ib.get("security", "none")
+            stream = {"network": net, "security": sec}
+            if net == "xhttp":
+                stream["xhttpSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/"),
+                                           "mode": ib.get("mode", "packet-up"),
+                                           "extra": {"xmux": {"hKeepAlivePeriod": 15}}}
+            elif net == "ws":
+                stream["wsSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
+            elif net == "tcp":
+                stream["tcpSettings"] = {"header": {"type": "none"}}
+            elif net == "grpc":
+                stream["grpcSettings"] = {"serviceName": ib.get("host", "") or "grpc"}
+            elif net == "httpupgrade":
+                stream["httpupgradeSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
+            elif net == "mkcp":
+                stream["kcpSettings"] = {"header": {"type": "none"}}
+            if sec == "reality":
+                dest = ib.get("realityDest", "www.microsoft.com:443")
+                stream["realitySettings"] = {
+                    "show": False, "dest": dest, "xver": 0,
+                    "serverNames": [dest.rsplit(":", 1)[0]],
+                    "privateKey": ib.get("realityPrivateKey", ""),
+                    "shortIds": [ib.get("realityShortId", "")]}
+            elif sec == "tls":
+                stream["tlsSettings"] = {"certificates": [{
+                    "certificateFile": f"/etc/xraypro/certs/{ib['tag']}.crt",
+                    "keyFile": f"/etc/xraypro/certs/{ib['tag']}.key"}]}
+            entry["streamSettings"] = stream
+        inbounds.append(entry)
     config = {"log": {"loglevel": "warning"}, "stats": {},
               "api": {"tag": "api", "services": ["StatsService"]},
               "policy": {"levels": {"0": {"statsUserUplink": True, "statsUserDownlink": True}},
@@ -770,15 +910,46 @@ def server_addr(data):
 
 def user_link(data, ib, c):
     addr = server_addr(data)
-    if ib["protocol"] == "vmess":
+    proto = ib["protocol"]
+    net = ib.get("network", "xhttp")
+    sec = ib.get("security", "none")
+    host = ib.get("host", "")
+    path = ib.get("path", "/")
+    if proto == "vmess":
         v = {"v": "2", "ps": c["name"], "add": addr, "port": str(ib["port"]),
-             "id": c["uuid"], "aid": "0", "scy": "auto", "net": ib["network"],
-             "type": "none", "host": ib.get("host", ""), "path": ib.get("path", "/"),
-             "tls": "", "sni": ""}
+             "id": c["uuid"], "aid": "0", "scy": "auto", "net": net,
+             "type": "none", "host": host, "path": path,
+             "tls": "tls" if sec == "tls" else "", "sni": addr if sec == "tls" else ""}
         return "vmess://" + base64.b64encode(json.dumps(v).encode()).decode()
-    return (f"vless://{c['uuid']}@{addr}:{ib['port']}?encryption=none"
-            f"&type={ib['network']}&host={ib.get('host','')}&path={ib.get('path','/')}"
-            f"#{c['name']}")
+    if proto == "vless":
+        q = f"encryption=none&type={net}&host={host}&path={path}"
+        if sec == "reality":
+            dest = ib.get("realityDest", "www.microsoft.com:443")
+            q += (f"&security=reality&sni={dest.rsplit(':',1)[0]}&fp=chrome"
+                  f"&pbk={ib.get('realityPublicKey','')}&sid={ib.get('realityShortId','')}")
+            if net == "tcp":
+                q += "&flow=xtls-rprx-vision"
+        elif sec == "tls":
+            q += f"&security=tls&sni={addr}"
+        return f"vless://{c['uuid']}@{addr}:{ib['port']}?{q}#{c['name']}"
+    if proto == "trojan":
+        q = f"type={net}&host={host}&path={path}"
+        if sec == "reality":
+            dest = ib.get("realityDest", "www.microsoft.com:443")
+            q += (f"&security=reality&sni={dest.rsplit(':',1)[0]}&fp=chrome"
+                  f"&pbk={ib.get('realityPublicKey','')}&sid={ib.get('realityShortId','')}")
+        elif sec == "tls":
+            q += f"&security=tls&sni={addr}"
+        return f"trojan://{c['uuid']}@{addr}:{ib['port']}?{q}#{c['name']}"
+    if proto == "shadowsocks":
+        userinfo = base64.urlsafe_b64encode(
+            f"{ib.get('method','2022-blake3-aes-128-gcm')}:{ib.get('serverPassword','')}:{c['uuid']}".encode()
+        ).decode().rstrip("=")
+        return f"ss://{userinfo}@{addr}:{ib['port']}#{c['name']}"
+    if proto in ("socks", "http"):
+        return (f"{proto.upper()} {addr}:{ib['port']}\n"
+                f"Usuario: {c['name']}\nContraseña: {c['uuid']}")
+    return ""
 
 def user_info(c):
     now = time.time()
@@ -876,10 +1047,18 @@ def handle_callback(token, chat, data_cb, data):
         send(token, chat, "Nombre del usuario:")
 
     elif act == "cu_uuid_gen":
-        finish_create_user(token, chat, data, str(uuidlib.uuid4()))
+        proto = data["inbounds"][states[chat]["i"]]["protocol"]
+        if proto == "shadowsocks":
+            finish_create_user(token, chat, data, base64.b64encode(os.urandom(16)).decode())
+        else:
+            finish_create_user(token, chat, data, str(uuidlib.uuid4()))
     elif act == "cu_uuid_paste":
         states[chat]["step"] = "uuid"
-        send(token, chat, "Pega el UUID de la app (el de la tarjeta UUID V2RAY):")
+        proto = data["inbounds"][states[chat]["i"]]["protocol"]
+        if proto in ("vmess", "vless"):
+            send(token, chat, "Pega el UUID de la app (el de la tarjeta UUID V2RAY):")
+        else:
+            send(token, chat, "Pega la contraseña:")
     elif act == "inbounds":
         rows = [[btn(f"{ib['tag']} :{ib['port']}", f"ib:{i}")] for i, ib in enumerate(data["inbounds"])]
         rows.append([btn("➕ Crear inbound", "crear_inbound"), btn("⬅ Menú", "menu")])
@@ -921,18 +1100,61 @@ def handle_callback(token, chat, data_cb, data):
         send(token, chat, f"🗑 Inbound {ib['tag']} borrado.", main_menu())
     elif act == "crear_inbound":
         send(token, chat, "Protocolo:",
-             [[btn("VMess", "ci_proto:vmess"), btn("VLESS", "ci_proto:vless")]])
+             [[btn("VMess", "ci_proto:vmess"), btn("VLESS", "ci_proto:vless"), btn("Trojan", "ci_proto:trojan")],
+              [btn("Shadowsocks", "ci_proto:shadowsocks"), btn("SOCKS", "ci_proto:socks"), btn("HTTP", "ci_proto:http")]])
     elif act == "ci_proto":
-        states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "step": "red"}
-        send(token, chat, "¿Qué red (transporte)?",
-             [[btn("XHTTP", "ci_net:xhttp"), btn("WS", "ci_net:ws"), btn("TCP", "ci_net:tcp")],
-              [btn("gRPC", "ci_net:grpc"), btn("HTTPUpgrade", "ci_net:httpupgrade"), btn("mKCP", "ci_net:mkcp")]])
+        states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "security": "none", "step": "red"}
+        if parts[1] in ("shadowsocks", "socks", "http"):
+            states[chat]["network"] = "tcp"
+            states[chat]["step"] = "nombre"
+            send(token, chat, "Nombre del inbound (ej. USA-1):")
+        else:
+            send(token, chat, "¿Qué red (transporte)?",
+                 [[btn("XHTTP", "ci_net:xhttp"), btn("WS", "ci_net:ws"), btn("TCP", "ci_net:tcp")],
+                  [btn("gRPC", "ci_net:grpc"), btn("HTTPUpgrade", "ci_net:httpupgrade"), btn("mKCP", "ci_net:mkcp")]])
     elif act == "ci_net":
         states[chat]["network"] = parts[1]
-        states[chat]["step"] = "nombre"
-        send(token, chat, "Nombre del inbound (ej. USA-1):")
+        proto = states[chat]["protocol"]
+        if proto in ("vless", "trojan"):
+            send(token, chat, "Seguridad:",
+                 [[btn("Ninguna", "ci_sec:none"), btn("Reality", "ci_sec:reality"), btn("TLS", "ci_sec:tls")]])
+        elif proto == "vmess":
+            send(token, chat, "Seguridad:",
+                 [[btn("Ninguna", "ci_sec:none"), btn("TLS", "ci_sec:tls")]])
+        else:
+            states[chat]["step"] = "nombre"
+            send(token, chat, "Nombre del inbound (ej. USA-1):")
+    elif act == "ci_sec":
+        states[chat]["security"] = parts[1]
+        if parts[1] == "reality":
+            states[chat]["step"] = "dest"
+            send(token, chat, "Destino Reality (Enter = www.microsoft.com:443). Escribe el destino o escribe ok:")
+        else:
+            states[chat]["step"] = "nombre"
+            send(token, chat, "Nombre del inbound (ej. USA-1):")
 
 
+
+def make_reality_keys():
+    try:
+        out = subprocess.run(["xray", "x25519"], capture_output=True, text=True).stdout
+        priv = pub = ""
+        for line in out.splitlines():
+            if "PrivateKey" in line or "Private key" in line:
+                priv = line.split(":", 1)[1].strip()
+            if "Password" in line or "PublicKey" in line or "Public key" in line:
+                pub = line.split(":", 1)[1].strip()
+        return priv, pub
+    except Exception:
+        return "", ""
+
+def make_tls_cert(tag, cn):
+    import os
+    os.makedirs("/etc/xraypro/certs", exist_ok=True)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", f"/etc/xraypro/certs/{tag}.key",
+                    "-out", f"/etc/xraypro/certs/{tag}.crt",
+                    "-days", "3650", "-subj", f"/CN={cn}"], capture_output=True)
 
 def finish_create_inbound(token, chat, data, host):
     st = states.get(chat, {})
@@ -941,13 +1163,26 @@ def finish_create_inbound(token, chat, data, host):
         states.pop(chat, None)
         send(token, chat, "Ese puerto ya está en uso.", main_menu())
         return
-    data["inbounds"].append({"tag": tag, "protocol": st["protocol"],
-                             "network": st["network"], "port": st["port"],
-                             "host": host, "path": "/",
-                             "mode": "packet-up", "clients": []})
+    ib = {"tag": tag, "protocol": st["protocol"],
+          "network": st["network"], "port": st["port"],
+          "host": host, "path": "/",
+          "mode": "packet-up", "clients": [],
+          "security": st.get("security", "none")}
+    if st["protocol"] == "shadowsocks":
+        ib["method"] = "2022-blake3-aes-128-gcm"
+        ib["serverPassword"] = base64.b64encode(os.urandom(16)).decode()
+    if ib["security"] == "reality":
+        priv, pub = make_reality_keys()
+        ib["realityPrivateKey"] = priv
+        ib["realityPublicKey"] = pub
+        ib["realityShortId"] = os.urandom(4).hex()
+        ib["realityDest"] = st.get("realityDest", "www.microsoft.com:443")
+    elif ib["security"] == "tls":
+        make_tls_cert(tag, server_addr(data))
+    data["inbounds"].append(ib)
     apply(data)
     states.pop(chat, None)
-    send(token, chat, f"✅ Inbound creado: {tag} ({st['protocol'].upper()} {st['network'].upper()} :{st['port']})", main_menu())
+    send(token, chat, f"✅ Inbound creado: {tag} ({st['protocol'].upper()} {st['network'].upper()} :{st['port']} seguridad {ib['security']})", main_menu())
 
 def finish_create_user(token, chat, data, u):
     st = states.get(chat, {})
@@ -1004,17 +1239,33 @@ def handle_text(token, chat, text, data):
             except ValueError:
                 send(token, chat, "Escribe solo el número de GB (ej. 50):")
                 return
-            send(token, chat, "¿El UUID?",
-                 [[btn("🎲 Generar uno nuevo", "cu_uuid_gen")],
-                  [btn("📋 Pegar el de la app", "cu_uuid_paste")]])
+            proto = data["inbounds"][st["i"]]["protocol"]
+            if proto in ("vmess", "vless"):
+                send(token, chat, "¿El UUID?",
+                     [[btn("🎲 Generar uno nuevo", "cu_uuid_gen")],
+                      [btn("📋 Pegar el de la app", "cu_uuid_paste")]])
+            else:
+                send(token, chat, "¿La contraseña?",
+                     [[btn("🎲 Generar una nueva", "cu_uuid_gen")],
+                      [btn("📋 Pegar una", "cu_uuid_paste")]])
         elif st["step"] == "uuid":
-            try:
-                u = str(uuidlib.UUID(text.strip()))
-            except ValueError:
-                send(token, chat, "Ese UUID no se ve válido. Pégalo completo:")
-                return
+            proto = data["inbounds"][st["i"]]["protocol"]
+            u = text.strip()
+            if proto in ("vmess", "vless"):
+                try:
+                    u = str(uuidlib.UUID(u))
+                except ValueError:
+                    send(token, chat, "Ese UUID no se ve válido. Pégalo completo:")
+                    return
+            elif proto == "shadowsocks":
+                try:
+                    if len(base64.b64decode(u, validate=True)) not in (16, 32):
+                        raise ValueError
+                except Exception:
+                    send(token, chat, "Para Shadowsocks la contraseña debe ser base64 de 16 o 32 bytes. Pega otra o genera una:")
+                    return
             if any(c["uuid"] == u for ib in data["inbounds"] for c in ib["clients"]):
-                send(token, chat, "Ese UUID ya está en uso por otro usuario. Pega otro:")
+                send(token, chat, "Esa credencial ya está en uso por otro usuario. Pega otra:")
                 return
             finish_create_user(token, chat, data, u)
     elif st["flow"] == "ib_edit":
@@ -1041,7 +1292,11 @@ def handle_text(token, chat, text, data):
         states.pop(chat, None)
         send(token, chat, f"✅ {ib['tag']} actualizado: {ib['protocol'].upper()} {ib['network'].upper()} :{ib['port']} host {ib.get('host','') or '-'}", main_menu())
     elif st["flow"] == "crear_inbound":
-        if st["step"] == "nombre":
+        if st["step"] == "dest":
+            st["realityDest"] = "www.microsoft.com:443" if text.strip().lower() in ("ok", "") else text.strip()
+            st["step"] = "nombre"
+            send(token, chat, "Nombre del inbound (ej. USA-1):")
+        elif st["step"] == "nombre":
             nombre = text.strip()
             if any(ib["tag"] == nombre for ib in data["inbounds"]):
                 send(token, chat, "Ese nombre ya existe. Escribe otro:")
