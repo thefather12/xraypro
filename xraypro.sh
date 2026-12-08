@@ -866,6 +866,12 @@ def handle_callback(token, chat, data_cb, data):
     elif act == "cu_ib":
         states[chat] = {"flow": "crear_usuario", "i": int(parts[1]), "step": "nombre"}
         send(token, chat, "Nombre del usuario:")
+
+    elif act == "cu_uuid_gen":
+        finish_create_user(token, chat, data, str(uuidlib.uuid4()))
+    elif act == "cu_uuid_paste":
+        states[chat]["step"] = "uuid"
+        send(token, chat, "Pega el UUID de la app (el de la tarjeta UUID V2RAY):")
     elif act == "inbounds":
         rows = [[btn("➕ Crear inbound", "crear_inbound")], [btn("⬅ Menú", "menu")]]
         txt = "\n".join(f"• {ib['tag']} {ib['protocol'].upper()} {ib['network']} :{ib['port']}" for ib in data["inbounds"]) or "Sin inbounds."
@@ -876,6 +882,18 @@ def handle_callback(token, chat, data_cb, data):
     elif act == "ci_proto":
         states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "step": "puerto"}
         send(token, chat, "Puerto (ej. 443):")
+
+
+def finish_create_user(token, chat, data, u):
+    st = states.get(chat, {})
+    ib = data["inbounds"][st["i"]]
+    c = {"name": st["nombre"], "uuid": u,
+         "expiry": int(time.time()) + st["dias"] * 86400 if st["dias"] > 0 else 0,
+         "enable": True, "quotaGB": st["gb"], "usedBytes": 0}
+    ib["clients"].append(c)
+    apply(data)
+    states.pop(chat, None)
+    send(token, chat, f"✅ Usuario creado: {c['name']}\n\n{user_info(c)}\n\nEnlace para el GEN:\n{user_link(data, ib, c)}", main_menu())
 
 def handle_text(token, chat, text, data):
     st = states.get(chat)
@@ -917,18 +935,23 @@ def handle_text(token, chat, text, data):
             send(token, chat, "Cantidad de GB (0 = ilimitado):")
         elif st["step"] == "gb":
             try:
-                gb = float(text)
+                st["gb"] = float(text)
             except ValueError:
                 send(token, chat, "Escribe solo el número de GB (ej. 50):")
                 return
-            ib = data["inbounds"][st["i"]]
-            c = {"name": st["nombre"], "uuid": str(uuidlib.uuid4()),
-                 "expiry": int(time.time()) + st["dias"] * 86400 if st["dias"] > 0 else 0,
-                 "enable": True, "quotaGB": gb, "usedBytes": 0}
-            ib["clients"].append(c)
-            apply(data)
-            states.pop(chat, None)
-            send(token, chat, f"✅ Usuario creado: {c['name']}\n\n{user_info(c)}\n\nEnlace para el GEN:\n{user_link(data, ib, c)}", main_menu())
+            send(token, chat, "¿El UUID?",
+                 [[btn("🎲 Generar uno nuevo", "cu_uuid_gen")],
+                  [btn("📋 Pegar el de la app", "cu_uuid_paste")]])
+        elif st["step"] == "uuid":
+            try:
+                u = str(uuidlib.UUID(text.strip()))
+            except ValueError:
+                send(token, chat, "Ese UUID no se ve válido. Pégalo completo:")
+                return
+            if any(c["uuid"] == u for ib in data["inbounds"] for c in ib["clients"]):
+                send(token, chat, "Ese UUID ya está en uso por otro usuario. Pega otro:")
+                return
+            finish_create_user(token, chat, data, u)
     elif st["flow"] == "crear_inbound":
         if st["step"] == "puerto":
             try:
