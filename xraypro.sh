@@ -905,36 +905,32 @@ def box_top(color, title=""):
     else:
         print(f"{color}╭" + "─" * W + f"╮{OFF}")
 
-# El borde derecho se dibuja con posicionamiento absoluto
-# del cursor (columna fija): así alinea aunque la fuente de
-# la terminal dibuje acentos o símbolos con otro ancho.
-RCOL = 54
-CUP = f"\033[{RCOL}G"
-
+# Diseño B2: barra izquierda por sección, sin borde
+# derecho (la fuente de algunas apps SSH dibuja cada letra
+# con ancho ligeramente distinto y el borde derecho nunca
+# alinea perfecto; así el diseño se ve exacto siempre).
 def box_top(color, title=""):
     if title:
-        print(f"{color}╭─{BOLD} {title} {OFF}{color}" + "─" * 40 + f"{CUP}╮{OFF}")
+        print(f"{color}╭─{BOLD} {title} {OFF}{color}" + "─" * 46 + f"{OFF}")
     else:
-        print(f"{color}╭" + "─" * 52 + f"{CUP}╮{OFF}")
+        print(f"{color}" + "─" * 54 + f"{OFF}")
 
 def box_line(color, text="", center=False, bold=False, tcolor=""):
     b = BOLD if bold else ""
     if center:
-        left = max(0, (50 - len(text)) // 2)
-        txt = " " * left + text
+        left = max(0, (52 - len(text)) // 2)
+        print(" " * left + f"{b}{tcolor}{text}{OFF}")
     else:
-        txt = text
-    print(f"{color}│{OFF} {b}{tcolor}{txt}{OFF}{CUP}{color}│{OFF}")
+        print(f"{color}│{OFF} {b}{tcolor}{text}{OFF}")
 
 def box_bottom(color):
-    print(f"{color}╰" + "─" * 52 + f"{CUP}╯{OFF}")
+    print(f"{color}╰" + "─" * 53 + f"{OFF}")
 
 # Encabezado
-box_top(CYAN)
 box_line(CYAN, "XRAYPRO", center=True, bold=True, tcolor=CYAN)
 box_line(CYAN, "Panel Xray por terminal", center=True, tcolor=GREY)
 box_line(CYAN, f"IP {ip} · Usuarios: {users} · Chequeo :{port}", center=True, tcolor=CYAN)
-box_bottom(CYAN)
+box_top(CYAN)
 # Estado
 def st(s):
     return f"{GREEN}● activo{OFF}" if s == "active" else f"{RED}● caído{OFF}"
