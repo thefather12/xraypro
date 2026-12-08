@@ -1,0 +1,661 @@
+#!/usr/bin/env bash
+# ============================================================
+#  XRAYPRO — Panel Xray 100% por terminal (sin navegador)
+#  Instala el núcleo Xray, crea inbounds y usuarios UUID con
+#  vencimiento, y sirve el chequeo de UUID en el puerto 89
+#  (compatible con TURBO-VPN: GET /?uuid= -> {"days":N}).
+#
+#  Instalación (Ubuntu 20.04+ / Debian 11+, como root):
+#    bash <(curl -Ls https://raw.githubusercontent.com/thefather12/xraypro/main/xraypro.sh)
+#  Después, el menú se abre con el comando:  xraypro
+# ============================================================
+set -u
+
+BASE_DIR="/etc/xraypro"
+DATA_FILE="$BASE_DIR/users.json"
+XRAY_BIN="/usr/local/bin/xray"
+XRAY_CONF_DIR="/usr/local/etc/xray"
+XRAY_CONF="$XRAY_CONF_DIR/config.json"
+CHECK_PY="$BASE_DIR/check_server.py"
+MENU_CMD="/usr/local/bin/xraypro"
+REPO_RAW="https://raw.githubusercontent.com/thefather12/xraypro/main"
+XRAY_RELEASES="https://github.com/XTLS/Xray-core/releases/latest/download"
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; CYAN='\033[0;36m'; PLAIN='\033[0m'
+
+info()  { echo -e "${CYAN}[XRAYPRO]${PLAIN} $*"; }
+ok()    { echo -e "${GREEN}[OK]${PLAIN} $*"; }
+warn()  { echo -e "${YELLOW}[AVISO]${PLAIN} $*"; }
+err()   { echo -e "${RED}[ERROR]${PLAIN} $*"; }
+pause() { read -rp "Pulsa Enter para continuar..." _; }
+
+require_root() {
+    if [[ $EUID -ne 0 ]]; then
+        err "Ejecuta como root (sudo -i y vuelve a correrlo)."
+        exit 1
+    fi
+}
+
+# ---------- datos ----------
+init_data() {
+    mkdir -p "$BASE_DIR" "$XRAY_CONF_DIR"
+    if [[ ! -f "$DATA_FILE" ]]; then
+        cat > "$DATA_FILE" <<'JSON'
+{"checkPort": 89, "inbounds": []}
+JSON
+    fi
+}
+
+py() { python3 - "$@"; }
+
+# Lee un valor del JSON de datos: py_get "clave.subclave"
+py_get() {
+    python3 - "$DATA_FILE" "$1" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+cur = data
+for part in sys.argv[2].split("."):
+    cur = cur[part]
+print(cur)
+PY
+}
+
+# ---------- instalación ----------
+detect_arch() {
+    case "$(uname -m)" in
+        x86_64|amd64) echo "64" ;;
+        aarch64|arm64) echo "arm64-v8a" ;;
+        *) echo "" ;;
+    esac
+}
+
+install_deps() {
+    info "Instalando dependencias (curl, unzip, python3, jq)..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -y >/dev/null 2>&1
+    apt-get install -y curl unzip python3 jq ca-certificates >/dev/null 2>&1
+    ok "Dependencias listas."
+}
+
+install_xray() {
+    local arch; arch="$(detect_arch)"
+    if [[ -z "$arch" ]]; then err "Arquitectura no soportada: $(uname -m)"; exit 1; fi
+    info "Descargando núcleo Xray ($arch)..."
+    local tmp; tmp="$(mktemp -d)"
+    if ! curl -Ls -o "$tmp/xray.zip" "$XRAY_RELEASES/Xray-linux-$arch.zip"; then
+        err "No se pudo descargar Xray. Revisa la conexión."
+        exit 1
+    fi
+    unzip -qo "$tmp/xray.zip" -d "$tmp"
+    install -m 755 "$tmp/xray" "$XRAY_BIN"
+    mkdir -p /usr/local/share/xray
+    cp -f "$tmp/geoip.dat" "$tmp/geosite.dat" /usr/local/share/xray/ 2>/dev/null || true
+    rm -rf "$tmp"
+    ok "Xray instalado: $("$XRAY_BIN" version | head -1)"
+}
+
+write_check_server() {
+    cat > "$CHECK_PY" <<'PYEOF'
+#!/usr/bin/env python3
+"""Chequeo de vencimiento de UUID para TURBO-VPN.
+GET /?uuid=<uuid>  ->  {"found":true,"days":N,...}
+N>0 activo; N<=0 vencido/deshabilitado/no encontrado.
+Sin fecha de vencimiento -> 3650 (sin vencimiento)."""
+import json, math, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+DATA = "/etc/xraypro/users.json"
+
+def load():
+    try:
+        return json.load(open(DATA))
+    except Exception:
+        return {"checkPort": 89, "inbounds": []}
+
+def status(uuid):
+    data = load()
+    now = time.time()
+    for ib in data.get("inbounds", []):
+        for c in ib.get("clients", []):
+            if c.get("uuid", "").lower() == uuid.lower():
+                if not c.get("enable", True):
+                    return {"found": True, "days": 0, "enable": False,
+                            "expiryTime": c.get("expiry", 0)}
+                exp = c.get("expiry", 0)
+                if not exp:
+                    return {"found": True, "days": 3650, "enable": True,
+                            "expiryTime": 0}
+                if exp <= now:
+                    return {"found": True, "days": 0, "enable": True,
+                            "expiryTime": exp}
+                days = int(math.ceil((exp - now) / 86400))
+                return {"found": True, "days": days, "enable": True,
+                        "expiryTime": exp}
+    return {"found": False, "days": 0, "enable": False, "expiryTime": 0}
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        q = parse_qs(urlparse(self.path).query)
+        uuid = (q.get("uuid") or [""])[0]
+        body = json.dumps(status(uuid)).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+
+if __name__ == "__main__":
+    port = int(load().get("checkPort", 89))
+    print(f"Turbo UUID check server running HTTP on :{port}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
+PYEOF
+    chmod 755 "$CHECK_PY"
+}
+
+write_services() {
+    cat > /etc/systemd/system/xray.service <<EOF
+[Unit]
+Description=Xray Service (XRAYPRO)
+After=network.target nss-lookup.target
+
+[Service]
+User=root
+ExecStart=$XRAY_BIN run -config $XRAY_CONF
+Restart=on-failure
+RestartPreventExitStatus=23
+LimitNPROC=10000
+LimitNOFILE=1000000
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    cat > /etc/systemd/system/xraypro-check.service <<EOF
+[Unit]
+Description=XRAYPRO UUID expiry check (puerto 89)
+After=network.target
+
+[Service]
+User=root
+ExecStart=/usr/bin/python3 $CHECK_PY
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    cat > /etc/systemd/system/xraypro-expire.service <<EOF
+[Unit]
+Description=XRAYPRO: apaga usuarios vencidos
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $MENU_CMD expire-now
+EOF
+    cat > /etc/systemd/system/xraypro-expire.timer <<'EOF'
+[Unit]
+Description=XRAYPRO: revisión de vencimientos cada hora
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable xray xraypro-check xraypro-expire.timer >/dev/null 2>&1
+}
+
+open_ports() {
+    local port; port="$(py_get checkPort)"
+    if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+        ufw allow "$port/tcp" >/dev/null 2>&1
+        python3 - "$DATA_FILE" <<'PY' | while read -r p; do ufw allow "$p/tcp" >/dev/null 2>&1; done
+import json, sys
+for ib in json.load(open(sys.argv[1])).get("inbounds", []):
+    print(ib["port"])
+PY
+    fi
+}
+
+# ---------- generación de config ----------
+gen_config() {
+    python3 - "$DATA_FILE" "$XRAY_CONF" <<'PY'
+import json, sys, time
+data = json.load(open(sys.argv[1]))
+now = time.time()
+inbounds = []
+for ib in data.get("inbounds", []):
+    clients = []
+    for c in ib.get("clients", []):
+        if not c.get("enable", True):
+            continue
+        exp = c.get("expiry", 0)
+        if exp and exp <= now:
+            continue  # vencido: no entra a la config
+        if ib["protocol"] == "vmess":
+            clients.append({"id": c["uuid"], "alterId": 0, "email": c["name"]})
+        else:
+            clients.append({"id": c["uuid"], "email": c["name"]})
+    if ib["protocol"] == "vmess":
+        settings = {"clients": clients}
+    else:
+        settings = {"clients": clients, "decryption": "none"}
+    net = ib.get("network", "xhttp")
+    stream = {"network": net, "security": "none"}
+    if net == "xhttp":
+        stream["xhttpSettings"] = {
+            "host": ib.get("host", ""), "path": ib.get("path", "/"),
+            "mode": ib.get("mode", "packet-up"),
+            "extra": {"xmux": {"hKeepAlivePeriod": 15}},
+        }
+    elif net == "ws":
+        stream["wsSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
+    elif net == "tcp":
+        stream["tcpSettings"] = {"header": {"type": "none"}}
+    inbounds.append({
+        "tag": ib["tag"], "listen": "0.0.0.0", "port": ib["port"],
+        "protocol": ib["protocol"], "settings": settings,
+        "streamSettings": stream,
+        "sniffing": {"enabled": False, "destOverride": ["http", "tls"]},
+    })
+config = {
+    "log": {"loglevel": "warning"},
+    "stats": {},
+    "api": {"tag": "api", "services": ["StatsService"]},
+    "policy": {"levels": {"0": {"statsUserUplink": True, "statsUserDownlink": True}},
+               "system": {"statsInboundUplink": True, "statsInboundDownlink": True}},
+    "inbounds": inbounds + [{
+        "tag": "api", "listen": "127.0.0.1", "port": 10085,
+        "protocol": "dokodemo-door",
+        "settings": {"address": "127.0.0.1"},
+    }],
+    "outbounds": [
+        {"tag": "direct", "protocol": "freedom", "settings": {"domainStrategy": "UseIP"}},
+        {"tag": "block", "protocol": "blackhole", "settings": {}},
+    ],
+    "routing": {"domainStrategy": "IPIfNonMatch", "rules": [
+        {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+    ]},
+}
+json.dump(config, open(sys.argv[2], "w"), indent=2)
+PY
+}
+
+apply_config() {
+    gen_config
+    if ! "$XRAY_BIN" run -test -config "$XRAY_CONF" >/dev/null 2>&1; then
+        err "La configuración generada no pasó la prueba de Xray. No se aplicó."
+        "$XRAY_BIN" run -test -config "$XRAY_CONF" 2>&1 | tail -5
+        return 1
+    fi
+    systemctl restart xray
+    systemctl restart xraypro-check
+    open_ports
+    ok "Configuración aplicada y servicios reiniciados."
+}
+
+# ---------- inbounds ----------
+list_inbounds() {
+    python3 - "$DATA_FILE" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+if not data["inbounds"]:
+    print("  (sin inbounds todavía)")
+for i, ib in enumerate(data["inbounds"], 1):
+    print(f"  {i}) {ib['tag']}  {ib['protocol'].upper()} {ib['network']}  puerto {ib['port']}  host {ib.get('host','-')}  usuarios {len(ib['clients'])}")
+PY
+}
+
+pick_inbound() {
+    list_inbounds
+    read -rp "Número de inbound: " n
+    local count; count="$(python3 -c "import json;print(len(json.load(open('$DATA_FILE'))['inbounds']))")"
+    if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n < 1 || n > count )); then
+        err "Número inválido."; return 1
+    fi
+    echo $((n - 1))
+}
+
+create_inbound() {
+    echo "Protocolo: 1) VMess   2) VLESS"
+    read -rp "Elige [1]: " proto; proto="${proto:-1}"
+    local protocol="vmess"; [[ "$proto" == "2" ]] && protocol="vless"
+    echo "Transporte: 1) XHTTP   2) WebSocket   3) TCP"
+    read -rp "Elige [1]: " net; net="${net:-1}"
+    local network="xhttp"; [[ "$net" == "2" ]] && network="ws"; [[ "$net" == "3" ]] && network="tcp"
+    read -rp "Puerto [443]: " port; port="${port:-443}"
+    read -rp "Host (ej. www.msftconnecttest.com): " host
+    read -rp "Ruta (path) [/]: " path; path="${path:-/}"
+    read -rp "Nombre del inbound [${protocol}-${port}]: " tag; tag="${tag:-${protocol}-${port}}"
+    python3 - "$DATA_FILE" "$tag" "$protocol" "$network" "$port" "$host" "$path" <<'PY'
+import json, sys
+f, tag, protocol, network, port, host, path = sys.argv[1:8]
+data = json.load(open(f))
+if any(ib["port"] == int(port) for ib in data["inbounds"]):
+    print("PUERTO_OCUPADO"); sys.exit(0)
+data["inbounds"].append({"tag": tag, "protocol": protocol, "network": network,
+                          "port": int(port), "host": host, "path": path,
+                          "mode": "packet-up", "clients": []})
+json.dump(data, open(f, "w"), indent=2)
+print("OK")
+PY
+    if [[ "$(python3 -c "import json;print(any(ib['port']==$port for ib in json.load(open('$DATA_FILE'))['inbounds'][:-1]))")" == "True" ]]; then
+        warn "Ese puerto ya estaba en uso; revisa la lista."
+    fi
+    ok "Inbound creado: $tag ($protocol/$network :$port)"
+    apply_config
+}
+
+delete_inbound() {
+    local idx; idx="$(pick_inbound)" || return
+    read -rp "¿Borrar ese inbound y sus usuarios? (s/n): " c
+    [[ "$c" == "s" ]] || return
+    python3 - "$DATA_FILE" "$idx" <<'PY'
+import json, sys
+f, idx = sys.argv[1], int(sys.argv[2])
+data = json.load(open(f)); del data["inbounds"][idx]
+json.dump(data, open(f, "w"), indent=2)
+PY
+    apply_config
+}
+
+# ---------- usuarios ----------
+gen_uuid() { cat /proc/sys/kernel/random/uuid; }
+
+days_to_expiry() { python3 -c "import time,sys; d=int(sys.argv[1]); print(int(time.time())+d*86400 if d>0 else 0)" "$1"; }
+
+add_user() {
+    local idx; idx="$(pick_inbound)" || return
+    read -rp "Nombre del usuario: " name
+    [[ -z "$name" ]] && { err "El nombre no puede ir vacío."; return; }
+    echo "UUID: 1) Generar uno nuevo   2) Pegar uno existente"
+    read -rp "Elige [1]: " opt; opt="${opt:-1}"
+    local uuid
+    if [[ "$opt" == "2" ]]; then
+        read -rp "Pega el UUID: " uuid
+    else
+        uuid="$(gen_uuid)"
+    fi
+    read -rp "Días de vigencia (0 = sin vencimiento) [30]: " days; days="${days:-30}"
+    local expiry; expiry="$(days_to_expiry "$days")"
+    python3 - "$DATA_FILE" "$idx" "$name" "$uuid" "$expiry" <<'PY'
+import json, sys
+f, idx, name, uuid, expiry = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5])
+data = json.load(open(f))
+for ib in data["inbounds"]:
+    for c in ib["clients"]:
+        if c["uuid"].lower() == uuid.lower():
+            print("UUID_REPETIDO"); sys.exit(0)
+data["inbounds"][idx]["clients"].append(
+    {"name": name, "uuid": uuid, "expiry": expiry, "enable": True})
+json.dump(data, open(f, "w"), indent=2)
+print("OK")
+PY
+    ok "Usuario creado: $name"
+    echo -e "  UUID: ${GREEN}$uuid${PLAIN}"
+    if [[ "$days" != "0" ]]; then echo "  Vence en $days días."; else echo "  Sin vencimiento."; fi
+    apply_config
+}
+
+list_users() {
+    python3 - "$DATA_FILE" <<'PY'
+import json, sys, time, math
+data = json.load(open(sys.argv[1])); now = time.time()
+for ib in data["inbounds"]:
+    print(f"[{ib['tag']}] {ib['protocol'].upper()} :{ib['port']}")
+    if not ib["clients"]:
+        print("   (sin usuarios)")
+    for c in ib["clients"]:
+        exp = c.get("expiry", 0)
+        if not exp:
+            estado = "sin vencimiento"
+        elif exp <= now:
+            estado = "VENCIDO"
+        else:
+            estado = f"{int(math.ceil((exp-now)/86400))} días"
+        activo = "activo" if c.get("enable", True) else "deshabilitado"
+        print(f"   - {c['name']}  {c['uuid']}  {estado}  ({activo})")
+PY
+}
+
+pick_user() {
+    list_users
+    read -rp "UUID o nombre del usuario: " q
+    python3 - "$DATA_FILE" "$q" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1])); q = sys.argv[2].lower()
+for i, ib in enumerate(data["inbounds"]):
+    for j, c in enumerate(ib["clients"]):
+        if c["uuid"].lower() == q or c["name"].lower() == q:
+            print(f"{i} {j}"); sys.exit(0)
+print("")
+PY
+}
+
+renew_user() {
+    local pos; pos="$(pick_user)"
+    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
+    read -rp "Días a sumar desde hoy [30]: " days; days="${days:-30}"
+    python3 - "$DATA_FILE" $pos "$days" <<'PY'
+import json, sys, time
+f, i, j, days = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+data = json.load(open(f)); c = data["inbounds"][i]["clients"][j]
+base = max(c.get("expiry", 0), int(time.time()))
+c["expiry"] = base + days * 86400 if days > 0 else 0
+c["enable"] = True
+json.dump(data, open(f, "w"), indent=2)
+PY
+    ok "Usuario renovado."
+    apply_config
+}
+
+toggle_user() {
+    local pos; pos="$(pick_user)"
+    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
+    python3 - "$DATA_FILE" $pos <<'PY'
+import json, sys
+f, i, j = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+data = json.load(open(f)); c = data["inbounds"][i]["clients"][j]
+c["enable"] = not c.get("enable", True)
+json.dump(data, open(f, "w"), indent=2)
+print("activado" if c["enable"] else "deshabilitado")
+PY
+    apply_config
+}
+
+delete_user() {
+    local pos; pos="$(pick_user)"
+    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
+    read -rp "¿Borrar ese usuario? (s/n): " c; [[ "$c" == "s" ]] || return
+    python3 - "$DATA_FILE" $pos <<'PY'
+import json, sys
+f, i, j = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+data = json.load(open(f)); del data["inbounds"][i]["clients"][j]
+json.dump(data, open(f, "w"), indent=2)
+PY
+    ok "Usuario borrado."
+    apply_config
+}
+
+show_link() {
+    local pos; pos="$(pick_user)"
+    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
+    local ip; ip="$(curl -s -4 https://api.ipify.org || hostname -I | awk '{print $1}')"
+    python3 - "$DATA_FILE" $pos "$ip" <<'PY'
+import json, sys, base64
+f, i, j, ip = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+data = json.load(open(f)); ib = data["inbounds"][i]; c = ib["clients"][j]
+if ib["protocol"] == "vmess":
+    v = {"v": "2", "ps": c["name"], "add": ip, "port": str(ib["port"]),
+         "id": c["uuid"], "aid": "0", "scy": "auto", "net": ib["network"],
+         "type": "none", "host": ib.get("host", ""), "path": ib.get("path", "/"),
+         "tls": "", "sni": ""}
+    link = "vmess://" + base64.b64encode(json.dumps(v).encode()).decode()
+else:
+    link = (f"vless://{c['uuid']}@{ip}:{ib['port']}?encryption=none"
+            f"&type={ib['network']}&host={ib.get('host','')}&path={ib.get('path','/')}"
+            f"#{c['name']}")
+print(f"\nEnlace de {c['name']}:\n{link}\n")
+print(f"Chequeo de vencimiento: http://{ip}:{data.get('checkPort',89)}/?uuid={c['uuid']}")
+PY
+}
+
+expire_now() {
+    # Lo corre el timer cada hora: regenera la config sin los
+    # vencidos y reinicia Xray solo si algo cambió.
+    local before after
+    before="$(md5sum "$XRAY_CONF" 2>/dev/null | awk '{print $1}')"
+    gen_config
+    after="$(md5sum "$XRAY_CONF" | awk '{print $1}')"
+    if [[ "$before" != "$after" ]]; then
+        systemctl restart xray
+    fi
+}
+
+# ---------- servicio ----------
+svc_status() {
+    echo "Xray:          $(systemctl is-active xray)"
+    echo "Chequeo UUID:  $(systemctl is-active xraypro-check) (puerto $(py_get checkPort))"
+    echo "Versión:       $("$XRAY_BIN" version 2>/dev/null | head -1)"
+    local ip; ip="$(curl -s -4 https://api.ipify.org || echo '?')"
+    echo "IP pública:    $ip"
+    echo "Prueba chequeo: $(curl -s "http://127.0.0.1:$(py_get checkPort)/?uuid=prueba")"
+}
+
+change_check_port() {
+    read -rp "Nuevo puerto de chequeo UUID [89]: " p; p="${p:-89}"
+    python3 - "$DATA_FILE" "$p" <<'PY'
+import json, sys
+f = sys.argv[1]; data = json.load(open(f))
+data["checkPort"] = int(sys.argv[2]); json.dump(data, open(f, "w"), indent=2)
+PY
+    systemctl restart xraypro-check
+    open_ports
+    ok "Puerto de chequeo: $p"
+    warn "Actualiza el CheckUser V2Ray en el GEN con este puerto."
+}
+
+backup_data() {
+    local f="$BASE_DIR/respaldo-$(date +%Y%m%d-%H%M).json"
+    cp "$DATA_FILE" "$f"
+    ok "Respaldo guardado: $f"
+}
+
+restore_data() {
+    ls -1 "$BASE_DIR"/respaldo-*.json 2>/dev/null || { warn "No hay respaldos."; return; }
+    read -rp "Ruta del respaldo a restaurar: " f
+    [[ -f "$f" ]] || { err "Archivo no encontrado."; return; }
+    cp "$f" "$DATA_FILE"
+    apply_config
+}
+
+update_xray() {
+    install_xray
+    systemctl restart xray
+    ok "Núcleo actualizado."
+}
+
+uninstall_all() {
+    read -rp "¿Desinstalar XRAYPRO completo? (s/n): " c; [[ "$c" == "s" ]] || return
+    systemctl disable --now xray xraypro-check xraypro-expire.timer >/dev/null 2>&1
+    rm -f /etc/systemd/system/xray.service /etc/systemd/system/xraypro-check.service \
+          /etc/systemd/system/xraypro-expire.service /etc/systemd/system/xraypro-expire.timer
+    systemctl daemon-reload
+    rm -rf "$BASE_DIR" "$XRAY_CONF_DIR" "$XRAY_BIN" "$MENU_CMD"
+    ok "XRAYPRO desinstalado."
+    exit 0
+}
+
+install_all() {
+    require_root
+    info "Instalando XRAYPRO (panel por terminal, sin navegador)..."
+    install_deps
+    init_data
+    install_xray
+    write_check_server
+    write_services
+    # El propio script queda como comando «xraypro».
+    if [[ "$0" != "$MENU_CMD" ]]; then
+        if [[ -f "$0" && "$0" != "/dev/fd/"* ]]; then
+            cp "$0" "$MENU_CMD" 2>/dev/null || curl -Ls -o "$MENU_CMD" "$REPO_RAW/xraypro.sh"
+        else
+            curl -Ls -o "$MENU_CMD" "$REPO_RAW/xraypro.sh"
+        fi
+        chmod 755 "$MENU_CMD"
+    fi
+    gen_config
+    systemctl restart xray xraypro-check
+    systemctl start xraypro-expire.timer
+    open_ports
+    echo
+    ok "XRAYPRO instalado."
+    svc_status
+    echo
+    echo "Abre el menú cuando quieras con el comando:  xraypro"
+    echo "Primer paso: crea un inbound y luego un usuario UUID."
+}
+
+# ---------- menú ----------
+menu() {
+    while true; do
+        clear
+        echo -e "${CYAN}========================================${PLAIN}"
+        echo -e "${CYAN}   XRAYPRO — Panel Xray por terminal${PLAIN}"
+        echo -e "${CYAN}========================================${PLAIN}"
+        echo " 1) Estado del servicio"
+        echo " 2) Crear inbound (VMess/VLESS)"
+        echo " 3) Listar inbounds"
+        echo " 4) Borrar inbound"
+        echo " 5) Crear usuario UUID (nuevo o pegar existente)"
+        echo " 6) Listar usuarios y días restantes"
+        echo " 7) Renovar usuario (sumar días)"
+        echo " 8) Activar / deshabilitar usuario"
+        echo " 9) Borrar usuario"
+        echo "10) Ver enlace de conexión de un usuario"
+        echo "11) Cambiar puerto de chequeo UUID"
+        echo "12) Reiniciar servicios"
+        echo "13) Respaldar datos"
+        echo "14) Restaurar respaldo"
+        echo "15) Actualizar núcleo Xray"
+        echo "16) Desinstalar XRAYPRO"
+        echo " 0) Salir"
+        echo
+        read -rp "Elige una opción: " opt
+        case "$opt" in
+            1) svc_status; pause ;;
+            2) create_inbound; pause ;;
+            3) list_inbounds; pause ;;
+            4) delete_inbound; pause ;;
+            5) add_user; pause ;;
+            6) list_users; pause ;;
+            7) renew_user; pause ;;
+            8) toggle_user; pause ;;
+            9) delete_user; pause ;;
+            10) show_link; pause ;;
+            11) change_check_port; pause ;;
+            12) systemctl restart xray xraypro-check; ok "Servicios reiniciados."; pause ;;
+            13) backup_data; pause ;;
+            14) restore_data; pause ;;
+            15) update_xray; pause ;;
+            16) uninstall_all ;;
+            0) exit 0 ;;
+            *) warn "Opción no válida."; sleep 1 ;;
+        esac
+    done
+}
+
+# ---------- entrada ----------
+case "${1:-}" in
+    expire-now) init_data; expire_now ;;
+    install)    install_all ;;
+    menu|"")
+        if [[ ! -f "$DATA_FILE" || ! -x "$XRAY_BIN" ]]; then
+            install_all
+        fi
+        menu
+        ;;
+    *) echo "Uso: xraypro [install|menu]"; exit 1 ;;
+esac
