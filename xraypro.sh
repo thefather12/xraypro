@@ -1167,7 +1167,7 @@ install_all() {
 self_update() {
     info "Buscando la versión más nueva de XRAYPRO..."
     local tmp; tmp="$(mktemp)"
-    if ! curl -Ls -o "$tmp" "$REPO_RAW/xraypro.sh"; then
+    if ! curl -Ls -o "$tmp" "$REPO_RAW/xraypro.sh?v=$(date +%s)"; then
         err "No se pudo descargar. Revisa la conexión."
         rm -f "$tmp"; return
     fi
