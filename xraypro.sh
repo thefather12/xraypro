@@ -41,7 +41,7 @@ init_data() {
     mkdir -p "$BASE_DIR" "$XRAY_CONF_DIR"
     if [[ ! -f "$DATA_FILE" ]]; then
         cat > "$DATA_FILE" <<'JSON'
-{"checkPort": 89, "inbounds": []}
+{"checkPort": 89, "domain": "", "telegram": {"token": "", "chatId": ""}, "inbounds": []}
 JSON
     fi
 }
@@ -73,7 +73,7 @@ install_deps() {
     info "Instalando dependencias (curl, unzip, python3, jq)..."
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y >/dev/null 2>&1
-    apt-get install -y curl unzip python3 jq ca-certificates >/dev/null 2>&1
+    apt-get install -y curl unzip python3 jq ca-certificates qrencode >/dev/null 2>&1
     ok "Dependencias listas."
 }
 
@@ -195,11 +195,11 @@ ExecStart=/bin/bash $MENU_CMD expire-now
 EOF
     cat > /etc/systemd/system/xraypro-expire.timer <<'EOF'
 [Unit]
-Description=XRAYPRO: revisión de vencimientos cada hora
+Description=XRAYPRO: revisión de vencimientos y GB cada 5 minutos
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=1h
+OnUnitActiveSec=5min
 
 [Install]
 WantedBy=timers.target
@@ -235,6 +235,9 @@ for ib in data.get("inbounds", []):
         exp = c.get("expiry", 0)
         if exp and exp <= now:
             continue  # vencido: no entra a la config
+        quota = c.get("quotaGB", 0)
+        if quota and c.get("usedBytes", 0) >= quota * 1000000000:
+            continue  # cuota de GB agotada
         if ib["protocol"] == "vmess":
             clients.append({"id": c["uuid"], "alterId": 0, "email": c["name"]})
         else:
@@ -380,24 +383,28 @@ add_user() {
         uuid="$(gen_uuid)"
     fi
     read -rp "Días de vigencia (0 = sin vencimiento) [30]: " days; days="${days:-30}"
+    read -rp "Cantidad de GB (0 = ilimitado) [0]: " gb; gb="${gb:-0}"
     local expiry; expiry="$(days_to_expiry "$days")"
-    python3 - "$DATA_FILE" "$idx" "$name" "$uuid" "$expiry" <<'PY'
+    python3 - "$DATA_FILE" "$idx" "$name" "$uuid" "$expiry" "$gb" <<'PY'
 import json, sys
-f, idx, name, uuid, expiry = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5])
+f, idx, name, uuid, expiry, gb = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5]), float(sys.argv[6])
 data = json.load(open(f))
 for ib in data["inbounds"]:
     for c in ib["clients"]:
         if c["uuid"].lower() == uuid.lower():
             print("UUID_REPETIDO"); sys.exit(0)
 data["inbounds"][idx]["clients"].append(
-    {"name": name, "uuid": uuid, "expiry": expiry, "enable": True})
+    {"name": name, "uuid": uuid, "expiry": expiry, "enable": True,
+     "quotaGB": gb, "usedBytes": 0})
 json.dump(data, open(f, "w"), indent=2)
 print("OK")
 PY
     ok "Usuario creado: $name"
     echo -e "  UUID: ${GREEN}$uuid${PLAIN}"
     if [[ "$days" != "0" ]]; then echo "  Vence en $days días."; else echo "  Sin vencimiento."; fi
+    if [[ "$gb" != "0" ]]; then echo "  Cuota: $gb GB."; else echo "  GB ilimitados."; fi
     apply_config
+    print_user_link "$idx" "$uuid"
 }
 
 list_users() {
@@ -417,7 +424,15 @@ for ib in data["inbounds"]:
         else:
             estado = f"{int(math.ceil((exp-now)/86400))} días"
         activo = "activo" if c.get("enable", True) else "deshabilitado"
-        print(f"   - {c['name']}  {c['uuid']}  {estado}  ({activo})")
+        quota = c.get("quotaGB", 0)
+        usado = c.get("usedBytes", 0) / 1e9
+        if quota:
+            consumo = f"{usado:.2f}/{quota:g} GB"
+            if usado >= quota:
+                consumo += " AGOTADO"
+        else:
+            consumo = f"{usado:.2f} GB (ilimitado)"
+        print(f"   - {c['name']}  {c['uuid']}  {estado}  {consumo}  ({activo})")
 PY
 }
 
@@ -480,39 +495,295 @@ PY
     apply_config
 }
 
-show_link() {
-    local pos; pos="$(pick_user)"
-    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
-    local ip; ip="$(curl -s -4 https://api.ipify.org || hostname -I | awk '{print $1}')"
-    python3 - "$DATA_FILE" $pos "$ip" <<'PY'
+server_address() {
+    local d; d="$(py_get domain 2>/dev/null)"
+    if [[ -n "$d" && "$d" != "None" ]]; then
+        echo "$d"
+    else
+        curl -s -4 https://api.ipify.org || hostname -I | awk '{print $1}'
+    fi
+}
+
+# Imprime el enlace vmess:// o vless:// de un usuario, listo
+# para pegar en el GEN (el GEN lo convierte solo). También lo
+# guarda en /etc/xraypro/enlaces.txt y muestra su QR.
+print_user_link() {
+    local idx="$1" uuid="$2"
+    local addr; addr="$(server_address)"
+    local link
+    link="$(python3 - "$DATA_FILE" "$idx" "$uuid" "$addr" <<'PY'
 import json, sys, base64
-f, i, j, ip = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-data = json.load(open(f)); ib = data["inbounds"][i]; c = ib["clients"][j]
+f, idx, uuid, addr = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+data = json.load(open(f)); ib = data["inbounds"][idx]
+c = next(x for x in ib["clients"] if x["uuid"].lower() == uuid.lower())
 if ib["protocol"] == "vmess":
-    v = {"v": "2", "ps": c["name"], "add": ip, "port": str(ib["port"]),
+    v = {"v": "2", "ps": c["name"], "add": addr, "port": str(ib["port"]),
          "id": c["uuid"], "aid": "0", "scy": "auto", "net": ib["network"],
          "type": "none", "host": ib.get("host", ""), "path": ib.get("path", "/"),
          "tls": "", "sni": ""}
-    link = "vmess://" + base64.b64encode(json.dumps(v).encode()).decode()
+    print("vmess://" + base64.b64encode(json.dumps(v).encode()).decode())
 else:
-    link = (f"vless://{c['uuid']}@{ip}:{ib['port']}?encryption=none"
-            f"&type={ib['network']}&host={ib.get('host','')}&path={ib.get('path','/')}"
-            f"#{c['name']}")
-print(f"\nEnlace de {c['name']}:\n{link}\n")
-print(f"Chequeo de vencimiento: http://{ip}:{data.get('checkPort',89)}/?uuid={c['uuid']}")
+    print(f"vless://{c['uuid']}@{addr}:{ib['port']}?encryption=none"
+          f"&type={ib['network']}&host={ib.get('host','')}&path={ib.get('path','/')}"
+          f"#{c['name']}")
+PY
+)"
+    echo
+    echo -e "${GREEN}Enlace para copiar y pegar en el GEN:${PLAIN}"
+    echo "$link"
+    echo
+    echo "Chequeo de vencimiento (CheckUser en el GEN): $addr:$(py_get checkPort)"
+    mkdir -p "$BASE_DIR"
+    echo "$link" >> "$BASE_DIR/enlaces.txt"
+    if command -v qrencode >/dev/null 2>&1; then
+        echo "QR del enlace:"
+        qrencode -t ANSIUTF8 "$link" 2>/dev/null || true
+    fi
+}
+
+show_link() {
+    local pos; pos="$(pick_user)"
+    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
+    local idx j
+    read -r idx j <<< "$pos"
+    local uuid
+    uuid="$(python3 -c "import json;d=json.load(open('$DATA_FILE'));print(d['inbounds'][$idx]['clients'][$j]['uuid'])")"
+    print_user_link "$idx" "$uuid"
+}
+
+change_gb() {
+    local pos; pos="$(pick_user)"
+    [[ -z "$pos" ]] && { err "Usuario no encontrado."; return; }
+    read -rp "Nueva cantidad de GB (0 = ilimitado): " gb
+    read -rp "¿Reiniciar su consumo a 0? (s/n) [s]: " r; r="${r:-s}"
+    python3 - "$DATA_FILE" $pos "$gb" "$r" <<'PY'
+import json, sys
+f, i, j, gb, r = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
+data = json.load(open(f)); c = data["inbounds"][i]["clients"][j]
+c["quotaGB"] = gb
+if r == "s":
+    c["usedBytes"] = 0
+c["enable"] = True
+json.dump(data, open(f, "w"), indent=2)
+PY
+    ok "GB actualizados."
+    apply_config
+}
+
+set_domain() {
+    echo "Dominio actual: $(py_get domain)"
+    read -rp "Dominio del servidor (vacío = usar la IP): " d
+    python3 - "$DATA_FILE" "$d" <<'PY'
+import json, sys
+f = sys.argv[1]; data = json.load(open(f))
+data["domain"] = sys.argv[2]; json.dump(data, open(f, "w"), indent=2)
+PY
+    ok "Dominio guardado. Los enlaces nuevos lo usarán."
+}
+
+# ---------- consumo GB y avisos ----------
+# Suma el tráfico de Xray (statsquery con reset) a usedBytes.
+collect_usage() {
+    local stats
+    stats="$("$XRAY_BIN" api statsquery --server=127.0.0.1:10085 -reset 2>/dev/null)" || return 0
+    [[ -z "$stats" ]] && return 0
+    echo "$stats" > /tmp/xraypro_stats.json
+    python3 - "$DATA_FILE" <<'PY'
+import json, sys
+f = sys.argv[1]
+try:
+    stats = json.load(open("/tmp/xraypro_stats.json"))
+except Exception:
+    sys.exit(0)
+data = json.load(open(f))
+usage = {}
+for s in stats.get("stat", []):
+    name = s.get("name", "")
+    parts = name.split(">>>")
+    if len(parts) == 4 and parts[0] == "user":
+        usage[parts[1]] = usage.get(parts[1], 0) + int(s.get("value", 0))
+for ib in data["inbounds"]:
+    for c in ib["clients"]:
+        if c["name"] in usage:
+            c["usedBytes"] = c.get("usedBytes", 0) + usage[c["name"]]
+json.dump(data, open(f, "w"), indent=2)
 PY
 }
 
+telegram_send() {
+    local token chat
+    token="$(python3 -c "import json;print(json.load(open('$DATA_FILE')).get('telegram',{}).get('token',''))" 2>/dev/null)"
+    chat="$(python3 -c "import json;print(json.load(open('$DATA_FILE')).get('telegram',{}).get('chatId',''))" 2>/dev/null)"
+    [[ -z "$token" || -z "$chat" ]] && return 0
+    curl -s -X POST "https://api.telegram.org/bot$token/sendMessage"         -d chat_id="$chat" --data-urlencode text="$1" >/dev/null 2>&1 || true
+}
+
 expire_now() {
-    # Lo corre el timer cada hora: regenera la config sin los
-    # vencidos y reinicia Xray solo si algo cambió.
-    local before after
+    # Lo corre el timer cada 5 minutos: acumula el consumo de
+    # GB, regenera la config sin vencidos ni agotados, avisa
+    # por Telegram y reinicia Xray solo si algo cambió.
+    collect_usage
+    local before after avisos
     before="$(md5sum "$XRAY_CONF" 2>/dev/null | awk '{print $1}')"
+    avisos="$(python3 - "$DATA_FILE" <<'PY'
+import json, sys, time
+data = json.load(open(sys.argv[1])); now = time.time()
+msgs = []
+for ib in data["inbounds"]:
+    for c in ib["clients"]:
+        exp = c.get("expiry", 0)
+        if exp and exp <= now and not c.get("notifiedExpired"):
+            msgs.append(f"⏰ Usuario vencido: {c['name']}")
+            c["notifiedExpired"] = True
+        quota = c.get("quotaGB", 0)
+        if quota and c.get("usedBytes", 0) >= quota * 1e9 and not c.get("notifiedQuota"):
+            msgs.append(f"📶 GB agotados: {c['name']} ({quota:g} GB)")
+            c["notifiedQuota"] = True
+        if exp and exp > now:
+            c["notifiedExpired"] = False
+        if not quota or c.get("usedBytes", 0) < quota * 1e9:
+            c["notifiedQuota"] = False
+json.dump(data, open(sys.argv[1], "w"), indent=2)
+print("\n".join(msgs))
+PY
+)"
     gen_config
     after="$(md5sum "$XRAY_CONF" | awk '{print $1}')"
     if [[ "$before" != "$after" ]]; then
         systemctl restart xray
     fi
+    if [[ -n "$avisos" ]]; then
+        telegram_send "$avisos"
+    fi
+}
+
+
+# ---------- bot de Telegram ----------
+write_bot() {
+    cat > "$BASE_DIR/bot.py" <<'PYEOF'
+#!/usr/bin/env python3
+"""Bot de Telegram de XRAYPRO: informa del servicio.
+Comandos: /estado /usuarios /consumo /ayuda
+Solo responde al chat configurado en users.json."""
+import json, math, time, urllib.request, urllib.parse
+
+DATA = "/etc/xraypro/users.json"
+
+def load():
+    try:
+        return json.load(open(DATA))
+    except Exception:
+        return {}
+
+def api(token, method, params=None):
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    data = urllib.parse.urlencode(params or {}).encode()
+    try:
+        with urllib.request.urlopen(url, data=data, timeout=35) as r:
+            return json.load(r)
+    except Exception:
+        return {}
+
+def estado():
+    data = load(); now = time.time()
+    total = sum(len(ib["clients"]) for ib in data.get("inbounds", []))
+    lines = ["🟢 XRAYPRO activo", f"Inbounds: {len(data.get('inbounds', []))}",
+             f"Usuarios: {total}", f"Chequeo UUID: puerto {data.get('checkPort', 89)}"]
+    for ib in data.get("inbounds", []):
+        lines.append(f"• {ib['tag']} {ib['protocol'].upper()} :{ib['port']} ({len(ib['clients'])} usuarios)")
+    return "\n".join(lines)
+
+def usuarios():
+    data = load(); now = time.time(); lines = []
+    for ib in data.get("inbounds", []):
+        lines.append(f"[{ib['tag']}]")
+        for c in ib["clients"]:
+            exp = c.get("expiry", 0)
+            dias = "sin vencimiento" if not exp else ("VENCIDO" if exp <= now else f"{int(math.ceil((exp-now)/86400))} días")
+            quota = c.get("quotaGB", 0); usado = c.get("usedBytes", 0) / 1e9
+            gb = f"{usado:.2f}/{quota:g} GB" if quota else f"{usado:.2f} GB"
+            lines.append(f"• {c['name']}: {dias}, {gb}")
+    return "\n".join(lines) or "Sin usuarios."
+
+def main():
+    offset = 0
+    while True:
+        cfg = load().get("telegram", {})
+        token = cfg.get("token", ""); chat = str(cfg.get("chatId", ""))
+        if not token or not chat:
+            time.sleep(10); continue
+        res = api(token, "getUpdates", {"offset": offset, "timeout": 30})
+        for upd in res.get("result", []):
+            offset = upd["update_id"] + 1
+            msg = upd.get("message", {})
+            if str(msg.get("chat", {}).get("id", "")) != chat:
+                continue
+            text = (msg.get("text") or "").strip().lower()
+            if text.startswith("/estado"):
+                reply = estado()
+            elif text.startswith("/usuarios") or text.startswith("/consumo"):
+                reply = usuarios()
+            elif text.startswith("/start") or text.startswith("/ayuda"):
+                reply = "XRAYPRO bot\n/estado — estado del servicio\n/usuarios — usuarios, días y GB\n/consumo — consumo de GB"
+            else:
+                continue
+            api(token, "sendMessage", {"chat_id": chat, "text": reply})
+
+if __name__ == "__main__":
+    main()
+PYEOF
+    chmod 755 "$BASE_DIR/bot.py"
+    cat > /etc/systemd/system/xraypro-bot.service <<EOF
+[Unit]
+Description=XRAYPRO Telegram bot
+After=network.target
+
+[Service]
+User=root
+ExecStart=/usr/bin/python3 $BASE_DIR/bot.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable xraypro-bot >/dev/null 2>&1
+}
+
+telegram_menu() {
+    echo "Bot de Telegram: te informa del servicio y avisa"
+    echo "cuando un usuario vence o agota sus GB."
+    echo
+    echo "1) Configurar token y chat"
+    echo "2) Enviar mensaje de prueba"
+    echo "3) Estado del bot"
+    echo "0) Volver"
+    read -rp "Elige: " o
+    case "$o" in
+        1)
+            echo "Crea el bot con @BotFather en Telegram (/newbot)"
+            echo "y copia el token. Tu chat ID lo ves con @userinfobot."
+            read -rp "Token del bot: " token
+            read -rp "Tu chat ID: " chat
+            python3 - "$DATA_FILE" "$token" "$chat" <<'PY'
+import json, sys
+f = sys.argv[1]; data = json.load(open(f))
+data["telegram"] = {"token": sys.argv[2], "chatId": sys.argv[3]}
+json.dump(data, open(f, "w"), indent=2)
+PY
+            write_bot
+            systemctl restart xraypro-bot
+            telegram_send "✅ Bot XRAYPRO conectado. Escribe /estado para ver el servicio."
+            ok "Bot configurado. Revisa tu Telegram: debe llegar el mensaje de conexión."
+            ;;
+        2)
+            telegram_send "🔔 Prueba de XRAYPRO: el bot funciona."
+            ok "Mensaje de prueba enviado (si el token y el chat están bien)."
+            ;;
+        3)
+            echo "Bot: $(systemctl is-active xraypro-bot)"
+            ;;
+    esac
 }
 
 # ---------- servicio ----------
@@ -584,6 +855,8 @@ install_all() {
     install_xray
     write_check_server
     write_services
+    write_bot
+    systemctl restart xraypro-bot 2>/dev/null || true
     # El propio script queda como comando «xraypro».
     if [[ "$0" != "$MENU_CMD" ]]; then
         if [[ -f "$0" && "$0" != "/dev/fd/"* ]]; then
@@ -610,48 +883,74 @@ install_all() {
 }
 
 # ---------- menú ----------
+menu_header() {
+    local xray_st check_st total_users ip
+    xray_st="$(systemctl is-active xray 2>/dev/null)"
+    check_st="$(systemctl is-active xraypro-check 2>/dev/null)"
+    total_users="$(python3 -c "import json;print(sum(len(i['clients']) for i in json.load(open('$DATA_FILE'))['inbounds']))" 2>/dev/null)"
+    ip="$(curl -s -4 --max-time 3 https://api.ipify.org || echo '?')"
+    echo -e "${CYAN}╔══════════════════════════════════════════════╗${PLAIN}"
+    echo -e "${CYAN}║        XRAYPRO · Panel Xray por terminal     ║${PLAIN}"
+    echo -e "${CYAN}╚══════════════════════════════════════════════╝${PLAIN}"
+    echo -e "  IP: $ip   Usuarios: $total_users   Chequeo: :$(py_get checkPort)"
+    if [[ "$xray_st" == "active" ]]; then
+        echo -e "  Xray: ${GREEN}● activo${PLAIN}    Chequeo UUID: $([[ "$check_st" == "active" ]] && echo -e "${GREEN}● activo${PLAIN}" || echo -e "${RED}● caído${PLAIN}")"
+    else
+        echo -e "  Xray: ${RED}● caído${PLAIN}    Chequeo UUID: $check_st"
+    fi
+    echo
+}
+
 menu() {
     while true; do
         clear
-        echo -e "${CYAN}========================================${PLAIN}"
-        echo -e "${CYAN}   XRAYPRO — Panel Xray por terminal${PLAIN}"
-        echo -e "${CYAN}========================================${PLAIN}"
+        menu_header
+        echo -e "${YELLOW}— SERVICIO —${PLAIN}"
         echo " 1) Estado del servicio"
-        echo " 2) Crear inbound (VMess/VLESS)"
-        echo " 3) Listar inbounds"
-        echo " 4) Borrar inbound"
-        echo " 5) Crear usuario UUID (nuevo o pegar existente)"
-        echo " 6) Listar usuarios y días restantes"
-        echo " 7) Renovar usuario (sumar días)"
-        echo " 8) Activar / deshabilitar usuario"
-        echo " 9) Borrar usuario"
-        echo "10) Ver enlace de conexión de un usuario"
-        echo "11) Cambiar puerto de chequeo UUID"
-        echo "12) Reiniciar servicios"
-        echo "13) Respaldar datos"
-        echo "14) Restaurar respaldo"
-        echo "15) Actualizar núcleo Xray"
-        echo "16) Desinstalar XRAYPRO"
+        echo " 2) Reiniciar servicios"
+        echo " 3) Actualizar núcleo Xray"
+        echo -e "${YELLOW}— INBOUNDS —${PLAIN}"
+        echo " 4) Crear inbound (VMess/VLESS)"
+        echo " 5) Listar inbounds"
+        echo " 6) Borrar inbound"
+        echo -e "${YELLOW}— USUARIOS UUID —${PLAIN}"
+        echo " 7) Crear usuario (UUID, días y GB)"
+        echo " 8) Listar usuarios (días y GB)"
+        echo " 9) Renovar usuario (sumar días)"
+        echo "10) Cambiar GB de un usuario"
+        echo "11) Activar / deshabilitar usuario"
+        echo "12) Borrar usuario"
+        echo "13) Ver enlace vmess:// / vless:// para el GEN"
+        echo -e "${YELLOW}— EXTRAS —${PLAIN}"
+        echo "14) Bot de Telegram"
+        echo "15) Dominio del servidor (para los enlaces)"
+        echo "16) Cambiar puerto de chequeo UUID"
+        echo "17) Respaldar datos"
+        echo "18) Restaurar respaldo"
+        echo "19) Desinstalar XRAYPRO"
         echo " 0) Salir"
         echo
         read -rp "Elige una opción: " opt
         case "$opt" in
             1) svc_status; pause ;;
-            2) create_inbound; pause ;;
-            3) list_inbounds; pause ;;
-            4) delete_inbound; pause ;;
-            5) add_user; pause ;;
-            6) list_users; pause ;;
-            7) renew_user; pause ;;
-            8) toggle_user; pause ;;
-            9) delete_user; pause ;;
-            10) show_link; pause ;;
-            11) change_check_port; pause ;;
-            12) systemctl restart xray xraypro-check; ok "Servicios reiniciados."; pause ;;
-            13) backup_data; pause ;;
-            14) restore_data; pause ;;
-            15) update_xray; pause ;;
-            16) uninstall_all ;;
+            2) systemctl restart xray xraypro-check; ok "Servicios reiniciados."; pause ;;
+            3) update_xray; pause ;;
+            4) create_inbound; pause ;;
+            5) list_inbounds; pause ;;
+            6) delete_inbound; pause ;;
+            7) add_user; pause ;;
+            8) list_users; pause ;;
+            9) renew_user; pause ;;
+            10) change_gb; pause ;;
+            11) toggle_user; pause ;;
+            12) delete_user; pause ;;
+            13) show_link; pause ;;
+            14) telegram_menu; pause ;;
+            15) set_domain; pause ;;
+            16) change_check_port; pause ;;
+            17) backup_data; pause ;;
+            18) restore_data; pause ;;
+            19) uninstall_all ;;
             0) exit 0 ;;
             *) warn "Opción no válida."; sleep 1 ;;
         esac

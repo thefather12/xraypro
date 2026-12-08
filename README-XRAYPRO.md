@@ -13,24 +13,30 @@ bash <(curl -Ls https://raw.githubusercontent.com/thefather12/xraypro/main/xrayp
 
 Después el menú se abre con el comando `xraypro`.
 
-## Menú
+## Menú (v2)
 
-1. Estado del servicio
-2. Crear inbound (VMess/VLESS · XHTTP/WS/TCP)
-3. Listar inbounds
-4. Borrar inbound
-5. Crear usuario UUID (generado o pegado) con días de vigencia
-6. Listar usuarios y días restantes
-7. Renovar usuario (sumar días)
-8. Activar / deshabilitar usuario
-9. Borrar usuario
-10. Ver enlace de conexión (vmess:// o vless://)
-11. Cambiar puerto de chequeo UUID
-12. Reiniciar servicios
-13. Respaldar datos
-14. Restaurar respaldo
-15. Actualizar núcleo Xray
-16. Desinstalar
+- **Servicio**: estado, reiniciar, actualizar núcleo
+- **Inbounds**: crear (VMess/VLESS · XHTTP/WS/TCP), listar, borrar
+- **Usuarios UUID**: crear (UUID generado o pegado, días y
+  **cantidad de GB**), listar con días y consumo, renovar,
+  cambiar GB, activar/deshabilitar, borrar, ver enlace
+  vmess:// o vless:// listo para pegar en el GEN (con QR)
+- **Extras**: bot de Telegram, dominio del servidor,
+  puerto de chequeo, respaldos, desinstalar
+
+## Cuota de GB
+
+Cada usuario puede tener una cantidad de GB (0 = ilimitado).
+El consumo se acumula desde las estadísticas de Xray cada
+5 minutos; al agotar su cuota, el usuario sale de la
+configuración y deja de conectar hasta renovarlo.
+
+## Bot de Telegram
+
+Menú → Bot de Telegram: pega el token de @BotFather y tu
+chat ID (@userinfobot). Comandos: `/estado`, `/usuarios`,
+`/consumo`. Además avisa solo cuando un usuario vence o
+agota sus GB.
 
 ## Cómo funciona
 
