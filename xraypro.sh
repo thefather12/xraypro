@@ -519,6 +519,13 @@ expire_now() {
 svc_status() {
     echo "Xray:          $(systemctl is-active xray)"
     echo "Chequeo UUID:  $(systemctl is-active xraypro-check) (puerto $(py_get checkPort))"
+    if [[ "$(systemctl is-active xraypro-check)" != "active" ]]; then
+        local quien
+        quien="$(ss -ltnp 2>/dev/null | grep ":$(py_get checkPort) " | head -1)"
+        [[ -n "$quien" ]] && warn "El puerto de chequeo lo ocupa otro proceso: $quien"
+        warn "Si es el panel viejo (x-ui), apágalo: systemctl stop x-ui && systemctl disable x-ui"
+        warn "Luego: systemctl restart xraypro-check"
+    fi
     echo "Versión:       $("$XRAY_BIN" version 2>/dev/null | head -1)"
     local ip; ip="$(curl -s -4 https://api.ipify.org || echo '?')"
     echo "IP pública:    $ip"
@@ -587,6 +594,10 @@ install_all() {
         chmod 755 "$MENU_CMD"
     fi
     gen_config
+    if systemctl list-unit-files 2>/dev/null | grep -q "^x-ui\.service"; then
+        warn "Detectado el panel viejo (x-ui): ocupa el puerto 89 y los puertos de sus inbounds."
+        warn "Para migrar del todo: systemctl stop x-ui && systemctl disable x-ui"
+    fi
     systemctl restart xray xraypro-check
     systemctl start xraypro-expire.timer
     open_ports
