@@ -880,9 +880,30 @@ def handle_callback(token, chat, data_cb, data):
         send(token, chat, "Protocolo:",
              [[btn("VMess", "ci_proto:vmess"), btn("VLESS", "ci_proto:vless")]])
     elif act == "ci_proto":
-        states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "step": "puerto"}
+        states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "step": "red"}
+        send(token, chat, "¿Qué red (transporte)?",
+             [[btn("XHTTP", "ci_net:xhttp"), btn("WS", "ci_net:ws"), btn("TCP", "ci_net:tcp")]])
+    elif act == "ci_net":
+        states[chat]["network"] = parts[1]
+        states[chat]["step"] = "puerto"
         send(token, chat, "Puerto (ej. 443):")
 
+
+
+def finish_create_inbound(token, chat, data, host):
+    st = states.get(chat, {})
+    tag = f"{st['protocol']}-{st['port']}"
+    if any(ib["port"] == st["port"] for ib in data["inbounds"]):
+        states.pop(chat, None)
+        send(token, chat, "Ese puerto ya está en uso.", main_menu())
+        return
+    data["inbounds"].append({"tag": tag, "protocol": st["protocol"],
+                             "network": st["network"], "port": st["port"],
+                             "host": host, "path": "/",
+                             "mode": "packet-up", "clients": []})
+    apply(data)
+    states.pop(chat, None)
+    send(token, chat, f"✅ Inbound creado: {tag} ({st['protocol'].upper()} {st['network'].upper()} :{st['port']})", main_menu())
 
 def finish_create_user(token, chat, data, u):
     st = states.get(chat, {})
@@ -959,22 +980,13 @@ def handle_text(token, chat, text, data):
             except ValueError:
                 send(token, chat, "Escribe solo el puerto (ej. 443):")
                 return
-            st["step"] = "host"
-            send(token, chat, "Host (ej. www.msftconnecttest.com):")
+            if st["network"] == "tcp":
+                finish_create_inbound(token, chat, data, "")
+            else:
+                st["step"] = "host"
+                send(token, chat, "Host (ej. www.msftconnecttest.com):")
         elif st["step"] == "host":
-            st["host"] = text.strip()
-            tag = f"{st['protocol']}-{st['port']}"
-            if any(ib["port"] == st["port"] for ib in data["inbounds"]):
-                states.pop(chat, None)
-                send(token, chat, "Ese puerto ya está en uso.", main_menu())
-                return
-            data["inbounds"].append({"tag": tag, "protocol": st["protocol"],
-                                     "network": "xhttp", "port": st["port"],
-                                     "host": st["host"], "path": "/",
-                                     "mode": "packet-up", "clients": []})
-            apply(data)
-            states.pop(chat, None)
-            send(token, chat, f"✅ Inbound creado: {tag} ({st['protocol'].upper()} XHTTP :{st['port']})", main_menu())
+            finish_create_inbound(token, chat, data, text.strip())
 
 def check_alerts(token, chat, data):
     now = time.time()
