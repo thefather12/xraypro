@@ -704,6 +704,8 @@ def gen_config(data):
     now = time.time()
     inbounds = []
     for ib in data.get("inbounds", []):
+        if not ib.get("enable", True):
+            continue
         clients = []
         for c in ib.get("clients", []):
             if not c.get("enable", True):
@@ -880,8 +882,26 @@ def handle_callback(token, chat, data_cb, data):
     elif act == "ib":
         i = int(parts[1])
         ib = data["inbounds"][i]
-        rows = [[btn("🗑 Borrar inbound", f"ib_borrar:{i}")], [btn("⬅ Inbounds", "inbounds")]]
-        send(token, chat, f"{ib['tag']}\n{ib['protocol'].upper()} {ib['network'].upper()} :{ib['port']}\nHost: {ib.get('host','') or '-'}\nUsuarios: {len(ib['clients'])}", rows)
+        estado_ib = "activo" if ib.get("enable", True) else "PAUSADO"
+        rows = [[btn("✏️ Nombre", f"ib_nombre:{i}"), btn("🔢 Puerto", f"ib_puerto:{i}")],
+                [btn("🌐 Host", f"ib_host:{i}"), btn("⏯ Pausar/Activar", f"ib_pausa:{i}")],
+                [btn("🗑 Borrar inbound", f"ib_borrar:{i}")], [btn("⬅ Inbounds", "inbounds")]]
+        send(token, chat, f"{ib['tag']} ({estado_ib})\n{ib['protocol'].upper()} {ib['network'].upper()} :{ib['port']}\nHost: {ib.get('host','') or '-'}\nUsuarios: {len(ib['clients'])}", rows)
+    elif act == "ib_pausa":
+        i = int(parts[1])
+        ib = data["inbounds"][i]
+        ib["enable"] = not ib.get("enable", True)
+        apply(data)
+        send(token, chat, f"{ib['tag']}: {'activado' if ib['enable'] else 'pausado (no acepta conexiones)'}.", main_menu())
+    elif act == "ib_nombre":
+        states[chat] = {"flow": "ib_edit", "i": int(parts[1]), "campo": "nombre"}
+        send(token, chat, "Nuevo nombre del inbound:")
+    elif act == "ib_puerto":
+        states[chat] = {"flow": "ib_edit", "i": int(parts[1]), "campo": "puerto"}
+        send(token, chat, "Nuevo puerto:")
+    elif act == "ib_host":
+        states[chat] = {"flow": "ib_edit", "i": int(parts[1]), "campo": "host"}
+        send(token, chat, "Nuevo host:")
     elif act == "ib_borrar":
         i = int(parts[1])
         ib = data["inbounds"][i]
@@ -990,6 +1010,29 @@ def handle_text(token, chat, text, data):
                 send(token, chat, "Ese UUID ya está en uso por otro usuario. Pega otro:")
                 return
             finish_create_user(token, chat, data, u)
+    elif st["flow"] == "ib_edit":
+        ib = data["inbounds"][st["i"]]
+        if st["campo"] == "nombre":
+            nombre = text.strip()
+            if any(x["tag"] == nombre for x in data["inbounds"] if x is not ib):
+                send(token, chat, "Ese nombre ya existe. Escribe otro:")
+                return
+            ib["tag"] = nombre
+        elif st["campo"] == "puerto":
+            try:
+                puerto = int(text)
+            except ValueError:
+                send(token, chat, "Escribe solo el puerto (ej. 443):")
+                return
+            if any(x["port"] == puerto for x in data["inbounds"] if x is not ib):
+                send(token, chat, "Ese puerto ya está en uso. Escribe otro:")
+                return
+            ib["port"] = puerto
+        elif st["campo"] == "host":
+            ib["host"] = text.strip()
+        apply(data)
+        states.pop(chat, None)
+        send(token, chat, f"✅ {ib['tag']} actualizado: {ib['protocol'].upper()} {ib['network'].upper()} :{ib['port']} host {ib.get('host','') or '-'}", main_menu())
     elif st["flow"] == "crear_inbound":
         if st["step"] == "nombre":
             nombre = text.strip()
