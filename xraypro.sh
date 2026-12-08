@@ -873,9 +873,26 @@ def handle_callback(token, chat, data_cb, data):
         states[chat]["step"] = "uuid"
         send(token, chat, "Pega el UUID de la app (el de la tarjeta UUID V2RAY):")
     elif act == "inbounds":
-        rows = [[btn("➕ Crear inbound", "crear_inbound")], [btn("⬅ Menú", "menu")]]
-        txt = "\n".join(f"• {ib['tag']} {ib['protocol'].upper()} {ib['network']} :{ib['port']}" for ib in data["inbounds"]) or "Sin inbounds."
+        rows = [[btn(f"{ib['tag']} :{ib['port']}", f"ib:{i}")] for i, ib in enumerate(data["inbounds"])]
+        rows.append([btn("➕ Crear inbound", "crear_inbound"), btn("⬅ Menú", "menu")])
+        txt = "\n".join(f"• {ib['tag']} {ib['protocol'].upper()} {ib['network']} :{ib['port']} ({len(ib['clients'])} usuarios)" for ib in data["inbounds"]) or "Sin inbounds."
         send(token, chat, txt, rows)
+    elif act == "ib":
+        i = int(parts[1])
+        ib = data["inbounds"][i]
+        rows = [[btn("🗑 Borrar inbound", f"ib_borrar:{i}")], [btn("⬅ Inbounds", "inbounds")]]
+        send(token, chat, f"{ib['tag']}\n{ib['protocol'].upper()} {ib['network'].upper()} :{ib['port']}\nHost: {ib.get('host','') or '-'}\nUsuarios: {len(ib['clients'])}", rows)
+    elif act == "ib_borrar":
+        i = int(parts[1])
+        ib = data["inbounds"][i]
+        aviso = f" Se borrarán también sus {len(ib['clients'])} usuario(s)." if ib["clients"] else ""
+        send(token, chat, f"¿Borrar el inbound {ib['tag']}?{aviso}",
+             [[btn("✅ Sí, borrar", f"ib_borrar_ok:{i}"), btn("❌ No", "inbounds")]])
+    elif act == "ib_borrar_ok":
+        i = int(parts[1])
+        ib = data["inbounds"].pop(i)
+        apply(data)
+        send(token, chat, f"🗑 Inbound {ib['tag']} borrado.", main_menu())
     elif act == "crear_inbound":
         send(token, chat, "Protocolo:",
              [[btn("VMess", "ci_proto:vmess"), btn("VLESS", "ci_proto:vless")]])
