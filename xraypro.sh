@@ -1178,6 +1178,8 @@ self_update() {
     cp "$tmp" "$MENU_CMD"
     chmod 755 "$MENU_CMD"
     rm -f "$tmp"
+    # Refrescar también el bot y el chequeo con la versión nueva
+    bash "$MENU_CMD" refresh-services >/dev/null 2>&1 || true
     ok "XRAYPRO actualizado. Reabriendo el menú..."
     sleep 1
     exec "$MENU_CMD"
@@ -1299,6 +1301,10 @@ menu() {
 # ---------- entrada ----------
 case "${1:-}" in
     expire-now) init_data; expire_now ;;
+    refresh-services)
+        init_data; write_check_server; write_bot
+        systemctl restart xraypro-check xraypro-bot 2>/dev/null || true
+        ;;
     install)    install_all ;;
     menu|"")
         if [[ ! -f "$DATA_FILE" || ! -x "$XRAY_BIN" ]]; then
