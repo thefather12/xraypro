@@ -885,14 +885,14 @@ def handle_callback(token, chat, data_cb, data):
              [[btn("XHTTP", "ci_net:xhttp"), btn("WS", "ci_net:ws"), btn("TCP", "ci_net:tcp")]])
     elif act == "ci_net":
         states[chat]["network"] = parts[1]
-        states[chat]["step"] = "puerto"
-        send(token, chat, "Puerto (ej. 443):")
+        states[chat]["step"] = "nombre"
+        send(token, chat, "Nombre del inbound (ej. USA-1):")
 
 
 
 def finish_create_inbound(token, chat, data, host):
     st = states.get(chat, {})
-    tag = f"{st['protocol']}-{st['port']}"
+    tag = st["nombre"]
     if any(ib["port"] == st["port"] for ib in data["inbounds"]):
         states.pop(chat, None)
         send(token, chat, "Ese puerto ya está en uso.", main_menu())
@@ -974,7 +974,15 @@ def handle_text(token, chat, text, data):
                 return
             finish_create_user(token, chat, data, u)
     elif st["flow"] == "crear_inbound":
-        if st["step"] == "puerto":
+        if st["step"] == "nombre":
+            nombre = text.strip()
+            if any(ib["tag"] == nombre for ib in data["inbounds"]):
+                send(token, chat, "Ese nombre ya existe. Escribe otro:")
+                return
+            st["nombre"] = nombre
+            st["step"] = "puerto"
+            send(token, chat, "Puerto (ej. 443):")
+        elif st["step"] == "puerto":
             try:
                 st["port"] = int(text)
             except ValueError:
