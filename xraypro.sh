@@ -663,18 +663,24 @@ PY
 write_bot() {
     cat > "$BASE_DIR/bot.py" <<'PYEOF'
 #!/usr/bin/env python3
-"""Bot de Telegram de XRAYPRO: informa del servicio.
-Comandos: /estado /usuarios /consumo /ayuda
+"""Bot de Telegram de XRAYPRO v2: menú con botones.
+Crear/renovar/borrar usuarios, enlaces, inbounds, estado,
+reiniciar Xray y avisos (80/90% GB, vencimiento en 3 días).
 Solo responde al chat configurado en users.json."""
-import json, math, time, urllib.request, urllib.parse
+import base64, json, math, subprocess, time, uuid as uuidlib
+import urllib.request, urllib.parse
 
 DATA = "/etc/xraypro/users.json"
+XRAY_CONF = "/usr/local/etc/xray/config.json"
 
 def load():
     try:
         return json.load(open(DATA))
     except Exception:
-        return {}
+        return {"checkPort": 89, "domain": "", "telegram": {}, "inbounds": []}
+
+def save(data):
+    json.dump(data, open(DATA, "w"), indent=2)
 
 def api(token, method, params=None):
     url = f"https://api.telegram.org/bot{token}/{method}"
@@ -685,50 +691,322 @@ def api(token, method, params=None):
     except Exception:
         return {}
 
-def estado():
-    data = load(); now = time.time()
+def send(token, chat, text, buttons=None):
+    p = {"chat_id": chat, "text": text}
+    if buttons:
+        p["reply_markup"] = json.dumps({"inline_keyboard": buttons})
+    return api(token, "sendMessage", p)
+
+def btn(text, data):
+    return {"text": text, "callback_data": data}
+
+def gen_config(data):
+    now = time.time()
+    inbounds = []
+    for ib in data.get("inbounds", []):
+        clients = []
+        for c in ib.get("clients", []):
+            if not c.get("enable", True):
+                continue
+            exp = c.get("expiry", 0)
+            if exp and exp <= now:
+                continue
+            quota = c.get("quotaGB", 0)
+            if quota and c.get("usedBytes", 0) >= quota * 1000000000:
+                continue
+            if ib["protocol"] == "vmess":
+                clients.append({"id": c["uuid"], "alterId": 0, "email": c["name"]})
+            else:
+                clients.append({"id": c["uuid"], "email": c["name"]})
+        settings = {"clients": clients} if ib["protocol"] == "vmess" else {"clients": clients, "decryption": "none"}
+        net = ib.get("network", "xhttp")
+        stream = {"network": net, "security": "none"}
+        if net == "xhttp":
+            stream["xhttpSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/"),
+                                       "mode": ib.get("mode", "packet-up"),
+                                       "extra": {"xmux": {"hKeepAlivePeriod": 15}}}
+        elif net == "ws":
+            stream["wsSettings"] = {"host": ib.get("host", ""), "path": ib.get("path", "/")}
+        elif net == "tcp":
+            stream["tcpSettings"] = {"header": {"type": "none"}}
+        inbounds.append({"tag": ib["tag"], "listen": "0.0.0.0", "port": ib["port"],
+                         "protocol": ib["protocol"], "settings": settings,
+                         "streamSettings": stream,
+                         "sniffing": {"enabled": False, "destOverride": ["http", "tls"]}})
+    config = {"log": {"loglevel": "warning"}, "stats": {},
+              "api": {"tag": "api", "services": ["StatsService"]},
+              "policy": {"levels": {"0": {"statsUserUplink": True, "statsUserDownlink": True}},
+                         "system": {"statsInboundUplink": True, "statsInboundDownlink": True}},
+              "inbounds": inbounds + [{"tag": "api", "listen": "127.0.0.1", "port": 10085,
+                                       "protocol": "dokodemo-door",
+                                       "settings": {"address": "127.0.0.1"}}],
+              "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": {"domainStrategy": "UseIP"}},
+                            {"tag": "block", "protocol": "blackhole", "settings": {}}],
+              "routing": {"domainStrategy": "IPIfNonMatch", "rules": [
+                  {"type": "field", "inboundTag": ["api"], "outboundTag": "api"}]}}
+    json.dump(config, open(XRAY_CONF, "w"), indent=2)
+
+def apply(data):
+    save(data)
+    gen_config(data)
+    subprocess.run(["systemctl", "restart", "xray"], capture_output=True)
+
+def server_addr(data):
+    if data.get("domain"):
+        return data["domain"]
+    try:
+        with urllib.request.urlopen("https://api.ipify.org", timeout=5) as r:
+            return r.read().decode().strip()
+    except Exception:
+        return "TU-IP"
+
+def user_link(data, ib, c):
+    addr = server_addr(data)
+    if ib["protocol"] == "vmess":
+        v = {"v": "2", "ps": c["name"], "add": addr, "port": str(ib["port"]),
+             "id": c["uuid"], "aid": "0", "scy": "auto", "net": ib["network"],
+             "type": "none", "host": ib.get("host", ""), "path": ib.get("path", "/"),
+             "tls": "", "sni": ""}
+        return "vmess://" + base64.b64encode(json.dumps(v).encode()).decode()
+    return (f"vless://{c['uuid']}@{addr}:{ib['port']}?encryption=none"
+            f"&type={ib['network']}&host={ib.get('host','')}&path={ib.get('path','/')}"
+            f"#{c['name']}")
+
+def user_info(c):
+    now = time.time()
+    exp = c.get("expiry", 0)
+    dias = "sin vencimiento" if not exp else ("VENCIDO" if exp <= now else f"{int(math.ceil((exp-now)/86400))} días")
+    quota = c.get("quotaGB", 0)
+    usado = c.get("usedBytes", 0) / 1e9
+    gb = f"{usado:.2f}/{quota:g} GB" if quota else f"{usado:.2f} GB (ilimitado)"
+    estado = "activo" if c.get("enable", True) else "deshabilitado"
+    return f"{c['name']}\n⏳ {dias} · 📶 {gb} · {estado}\nUUID: {c['uuid']}"
+
+def main_menu():
+    return [[btn("📊 Estado", "estado"), btn("👥 Usuarios", "usuarios")],
+            [btn("➕ Crear usuario", "crear_usuario"), btn("🔌 Inbounds", "inbounds")],
+            [btn("🔄 Reiniciar Xray", "reiniciar"), btn("📈 Consumo total", "consumo")]]
+
+def estado_text(data):
     total = sum(len(ib["clients"]) for ib in data.get("inbounds", []))
+    usado = sum(c.get("usedBytes", 0) for ib in data.get("inbounds", []) for c in ib["clients"]) / 1e9
     lines = ["🟢 XRAYPRO activo", f"Inbounds: {len(data.get('inbounds', []))}",
-             f"Usuarios: {total}", f"Chequeo UUID: puerto {data.get('checkPort', 89)}"]
+             f"Usuarios: {total}", f"Consumo total: {usado:.2f} GB",
+             f"Chequeo UUID: puerto {data.get('checkPort', 89)}"]
     for ib in data.get("inbounds", []):
         lines.append(f"• {ib['tag']} {ib['protocol'].upper()} :{ib['port']} ({len(ib['clients'])} usuarios)")
     return "\n".join(lines)
 
-def usuarios():
-    data = load(); now = time.time(); lines = []
+states = {}
+
+def handle_callback(token, chat, data_cb, data):
+    parts = data_cb.split(":")
+    act = parts[0]
+    if act == "menu":
+        send(token, chat, "Menú XRAYPRO:", main_menu())
+    elif act == "estado":
+        send(token, chat, estado_text(data), main_menu())
+    elif act == "consumo":
+        send(token, chat, estado_text(data), main_menu())
+    elif act == "reiniciar":
+        subprocess.run(["systemctl", "restart", "xray"], capture_output=True)
+        send(token, chat, "🔄 Xray reiniciado.", main_menu())
+    elif act == "usuarios":
+        rows = []
+        for i, ib in enumerate(data["inbounds"]):
+            for j, c in enumerate(ib["clients"]):
+                rows.append([btn(f"{c['name']} ({ib['tag']})", f"u:{i}:{j}")])
+        rows.append([btn("➕ Crear usuario", "crear_usuario"), btn("⬅ Menú", "menu")])
+        send(token, chat, "Toca un usuario:" if rows else "Sin usuarios todavía.", rows)
+    elif act == "u":
+        i, j = int(parts[1]), int(parts[2])
+        c = data["inbounds"][i]["clients"][j]
+        rows = [[btn("🔗 Enlace", f"link:{i}:{j}"), btn("➕30 días", f"renovar:{i}:{j}")],
+                [btn("📶 Cambiar GB", f"gb:{i}:{j}"), btn("⏯ Activar/Desactivar", f"toggle:{i}:{j}")],
+                [btn("🗑 Borrar", f"borrar:{i}:{j}"), btn("⬅ Usuarios", "usuarios")]]
+        send(token, chat, user_info(c), rows)
+    elif act == "link":
+        i, j = int(parts[1]), int(parts[2])
+        ib = data["inbounds"][i]; c = ib["clients"][j]
+        send(token, chat, f"Enlace de {c['name']} para el GEN:\n\n{user_link(data, ib, c)}", main_menu())
+    elif act == "renovar":
+        i, j = int(parts[1]), int(parts[2])
+        c = data["inbounds"][i]["clients"][j]
+        base = max(c.get("expiry", 0), int(time.time()))
+        c["expiry"] = base + 30 * 86400
+        c["enable"] = True
+        apply(data)
+        send(token, chat, f"✅ {c['name']} renovado +30 días.", main_menu())
+    elif act == "toggle":
+        i, j = int(parts[1]), int(parts[2])
+        c = data["inbounds"][i]["clients"][j]
+        c["enable"] = not c.get("enable", True)
+        apply(data)
+        send(token, chat, f"{c['name']}: {'activado' if c['enable'] else 'deshabilitado'}.", main_menu())
+    elif act == "borrar":
+        i, j = int(parts[1]), int(parts[2])
+        c = data["inbounds"][i]["clients"][j]
+        send(token, chat, f"¿Borrar a {c['name']}?",
+             [[btn("✅ Sí, borrar", f"borrar_ok:{i}:{j}"), btn("❌ No", "usuarios")]])
+    elif act == "borrar_ok":
+        i, j = int(parts[1]), int(parts[2])
+        c = data["inbounds"][i]["clients"].pop(j)
+        apply(data)
+        send(token, chat, f"🗑 {c['name']} borrado.", main_menu())
+    elif act == "gb":
+        i, j = int(parts[1]), int(parts[2])
+        states[chat] = {"flow": "gb", "i": i, "j": j}
+        send(token, chat, "Escribe la nueva cantidad de GB (0 = ilimitado):")
+    elif act == "crear_usuario":
+        if not data["inbounds"]:
+            send(token, chat, "Primero crea un inbound.", main_menu())
+            return
+        rows = [[btn(ib["tag"], f"cu_ib:{i}")] for i, ib in enumerate(data["inbounds"])]
+        send(token, chat, "¿En qué inbound?", rows)
+    elif act == "cu_ib":
+        states[chat] = {"flow": "crear_usuario", "i": int(parts[1]), "step": "nombre"}
+        send(token, chat, "Nombre del usuario:")
+    elif act == "inbounds":
+        rows = [[btn("➕ Crear inbound", "crear_inbound")], [btn("⬅ Menú", "menu")]]
+        txt = "\n".join(f"• {ib['tag']} {ib['protocol'].upper()} {ib['network']} :{ib['port']}" for ib in data["inbounds"]) or "Sin inbounds."
+        send(token, chat, txt, rows)
+    elif act == "crear_inbound":
+        send(token, chat, "Protocolo:",
+             [[btn("VMess", "ci_proto:vmess"), btn("VLESS", "ci_proto:vless")]])
+    elif act == "ci_proto":
+        states[chat] = {"flow": "crear_inbound", "protocol": parts[1], "step": "puerto"}
+        send(token, chat, "Puerto (ej. 443):")
+
+def handle_text(token, chat, text, data):
+    st = states.get(chat)
+    if text.startswith("/start") or text.startswith("/menu") or text.startswith("/ayuda"):
+        states.pop(chat, None)
+        send(token, chat, "Menú XRAYPRO:", main_menu())
+        return
+    if text.startswith("/estado"):
+        send(token, chat, estado_text(data), main_menu())
+        return
+    if not st:
+        send(token, chat, "Menú XRAYPRO:", main_menu())
+        return
+    if st["flow"] == "gb":
+        try:
+            gb = float(text)
+        except ValueError:
+            send(token, chat, "Escribe solo el número de GB (ej. 50):")
+            return
+        c = data["inbounds"][st["i"]]["clients"][st["j"]]
+        c["quotaGB"] = gb
+        c["usedBytes"] = 0
+        c["enable"] = True
+        apply(data)
+        states.pop(chat, None)
+        send(token, chat, f"✅ {c['name']}: {gb:g} GB (consumo reiniciado).", main_menu())
+    elif st["flow"] == "crear_usuario":
+        if st["step"] == "nombre":
+            st["nombre"] = text.strip()
+            st["step"] = "dias"
+            send(token, chat, "Días de vigencia (0 = sin vencimiento):")
+        elif st["step"] == "dias":
+            try:
+                st["dias"] = int(text)
+            except ValueError:
+                send(token, chat, "Escribe solo el número de días (ej. 30):")
+                return
+            st["step"] = "gb"
+            send(token, chat, "Cantidad de GB (0 = ilimitado):")
+        elif st["step"] == "gb":
+            try:
+                gb = float(text)
+            except ValueError:
+                send(token, chat, "Escribe solo el número de GB (ej. 50):")
+                return
+            ib = data["inbounds"][st["i"]]
+            c = {"name": st["nombre"], "uuid": str(uuidlib.uuid4()),
+                 "expiry": int(time.time()) + st["dias"] * 86400 if st["dias"] > 0 else 0,
+                 "enable": True, "quotaGB": gb, "usedBytes": 0}
+            ib["clients"].append(c)
+            apply(data)
+            states.pop(chat, None)
+            send(token, chat, f"✅ Usuario creado: {c['name']}\n\n{user_info(c)}\n\nEnlace para el GEN:\n{user_link(data, ib, c)}", main_menu())
+    elif st["flow"] == "crear_inbound":
+        if st["step"] == "puerto":
+            try:
+                st["port"] = int(text)
+            except ValueError:
+                send(token, chat, "Escribe solo el puerto (ej. 443):")
+                return
+            st["step"] = "host"
+            send(token, chat, "Host (ej. www.msftconnecttest.com):")
+        elif st["step"] == "host":
+            st["host"] = text.strip()
+            tag = f"{st['protocol']}-{st['port']}"
+            if any(ib["port"] == st["port"] for ib in data["inbounds"]):
+                states.pop(chat, None)
+                send(token, chat, "Ese puerto ya está en uso.", main_menu())
+                return
+            data["inbounds"].append({"tag": tag, "protocol": st["protocol"],
+                                     "network": "xhttp", "port": st["port"],
+                                     "host": st["host"], "path": "/",
+                                     "mode": "packet-up", "clients": []})
+            apply(data)
+            states.pop(chat, None)
+            send(token, chat, f"✅ Inbound creado: {tag} ({st['protocol'].upper()} XHTTP :{st['port']})", main_menu())
+
+def check_alerts(token, chat, data):
+    now = time.time()
+    changed = False
     for ib in data.get("inbounds", []):
-        lines.append(f"[{ib['tag']}]")
         for c in ib["clients"]:
+            quota = c.get("quotaGB", 0)
+            usado = c.get("usedBytes", 0) / 1e9
+            if quota:
+                pct = usado / quota * 100
+                if pct >= 90 and not c.get("notified90"):
+                    send(token, chat, f"⚠️ {c['name']} llegó al 90% de sus GB ({usado:.1f}/{quota:g} GB).")
+                    c["notified90"] = True; changed = True
+                elif pct >= 80 and not c.get("notified80"):
+                    send(token, chat, f"📶 {c['name']} llegó al 80% de sus GB ({usado:.1f}/{quota:g} GB).")
+                    c["notified80"] = True; changed = True
+                if pct < 80:
+                    c["notified80"] = c["notified90"] = False
             exp = c.get("expiry", 0)
-            dias = "sin vencimiento" if not exp else ("VENCIDO" if exp <= now else f"{int(math.ceil((exp-now)/86400))} días")
-            quota = c.get("quotaGB", 0); usado = c.get("usedBytes", 0) / 1e9
-            gb = f"{usado:.2f}/{quota:g} GB" if quota else f"{usado:.2f} GB"
-            lines.append(f"• {c['name']}: {dias}, {gb}")
-    return "\n".join(lines) or "Sin usuarios."
+            if exp and 0 < exp - now <= 3 * 86400 and not c.get("notified3d"):
+                dias = int(math.ceil((exp - now) / 86400))
+                send(token, chat, f"⏰ {c['name']} vence en {dias} día(s).")
+                c["notified3d"] = True; changed = True
+            if exp and exp - now > 3 * 86400:
+                c["notified3d"] = False
+    if changed:
+        save(data)
 
 def main():
     offset = 0
+    last_alert = 0
     while True:
-        cfg = load().get("telegram", {})
+        data = load()
+        cfg = data.get("telegram", {})
         token = cfg.get("token", ""); chat = str(cfg.get("chatId", ""))
         if not token or not chat:
             time.sleep(10); continue
+        if time.time() - last_alert > 300:
+            check_alerts(token, chat, data)
+            last_alert = time.time()
         res = api(token, "getUpdates", {"offset": offset, "timeout": 30})
         for upd in res.get("result", []):
             offset = upd["update_id"] + 1
-            msg = upd.get("message", {})
-            if str(msg.get("chat", {}).get("id", "")) != chat:
-                continue
-            text = (msg.get("text") or "").strip().lower()
-            if text.startswith("/estado"):
-                reply = estado()
-            elif text.startswith("/usuarios") or text.startswith("/consumo"):
-                reply = usuarios()
-            elif text.startswith("/start") or text.startswith("/ayuda"):
-                reply = "XRAYPRO bot\n/estado — estado del servicio\n/usuarios — usuarios, días y GB\n/consumo — consumo de GB"
-            else:
-                continue
-            api(token, "sendMessage", {"chat_id": chat, "text": reply})
+            data = load()
+            if "callback_query" in upd:
+                cq = upd["callback_query"]
+                if str(cq.get("message", {}).get("chat", {}).get("id", "")) != chat:
+                    continue
+                api(token, "answerCallbackQuery", {"callback_query_id": cq["id"]})
+                handle_callback(token, chat, cq.get("data", ""), data)
+            elif "message" in upd:
+                msg = upd["message"]
+                if str(msg.get("chat", {}).get("id", "")) != chat:
+                    continue
+                handle_text(token, chat, (msg.get("text") or "").strip(), data)
 
 if __name__ == "__main__":
     main()
@@ -867,6 +1145,8 @@ install_all() {
         fi
         chmod 755 "$MENU_CMD"
     fi
+    write_bot
+    systemctl restart xraypro-bot 2>/dev/null || true
     gen_config
     if systemctl list-unit-files 2>/dev/null | grep -q "^x-ui\.service"; then
         warn "Detectado el panel viejo (x-ui): ocupa el puerto 89 y los puertos de sus inbounds."
