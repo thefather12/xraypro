@@ -905,9 +905,26 @@ def box_top(color, title=""):
     else:
         print(f"{color}╭" + "─" * W + f"╮{OFF}")
 
+BOXCHARS = set("─│╭╮╰╯")
+
+def disp_width(s):
+    # Algunas fuentes de terminal dibujan las letras con
+    # acento y el "·" con doble ancho; se cuentan como 2
+    # para que el borde derecho no se desalinee.
+    return sum(2 if (ord(c) > 127 and c not in BOXCHARS) else 1 for c in s)
+
+def pad(s, width, center=False):
+    falta = width - disp_width(s)
+    if falta <= 0:
+        return s
+    if center:
+        izq = falta // 2
+        return " " * izq + s + " " * (falta - izq)
+    return s + " " * falta
+
 def box_line(color, text="", center=False, bold=False, tcolor=""):
     inner = W - 2
-    txt = text.center(inner) if center else text.ljust(inner)
+    txt = pad(text, inner, center)
     b = BOLD if bold else ""
     print(f"{color}│{OFF} {b}{tcolor}{txt}{OFF}{color}│{OFF}")
 
