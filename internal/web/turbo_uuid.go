@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"time"
 
 	"x-ui/internal/logger"
 	"x-ui/internal/web/service"
@@ -44,14 +45,24 @@ func (s *Server) startTurboUuidServer() {
 	mux.HandleFunc("/", turboUuidHandler)
 	listen, _ := s.settingService.GetListen()
 	addr := net.JoinHostPort(listen, fmt.Sprintf("%d", port))
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		logger.Error("Turbo UUID check server could not listen on ", addr, ": ", err)
-		return
-	}
 	s.turboUuidServer = &http.Server{Handler: mux}
-	logger.Info("Turbo UUID check server running HTTP on ", listener.Addr())
+	// Si el puerto está ocupado al arrancar (p. ej. el chequeo del
+	// script XRAYPRO aún no se apagó), reintenta hasta tomarlo: el
+	// panel debe quedarse con el 89 sin necesitar un reinicio manual.
 	go func() {
-		_ = s.turboUuidServer.Serve(listener)
+		for {
+			listener, err := net.Listen("tcp", addr)
+			if err == nil {
+				logger.Info("Turbo UUID check server running HTTP on ", listener.Addr())
+				_ = s.turboUuidServer.Serve(listener)
+				return
+			}
+			logger.Warning("Turbo UUID check server waiting for ", addr, ": ", err)
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
 	}()
 }
